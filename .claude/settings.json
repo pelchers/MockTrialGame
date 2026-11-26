@@ -160,6 +160,18 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/scripts/agent-stall-watch-detect.sh\"",
+            "timeout": 5,
+            "description": "agent-stall-watch: on a long autonomous session request, tell the main session to start the stall watch (silent when one is running; never blocks)"
+          }
+        ]
+      }
     ]
   },
   "_comments": {
