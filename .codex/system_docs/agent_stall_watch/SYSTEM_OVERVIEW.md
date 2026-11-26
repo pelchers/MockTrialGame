@@ -39,6 +39,11 @@ agent, and it stops by itself (DONE, IMPASSE).
   file. On this machine the dev API and worker write logs all day, so DONE would never have come.
 - **A no-reply stall.** An agent whose last line is a tool result with nothing after it for 15
   minutes is also reported as `STALL open-call` (a hung model call or a stopped agent).
+- **Interrupted agents, at any age (2026-11-26).** The 6-hour window hid f3's fix agent R for 10
+  days: it was interrupted at a turned-down `rm` prompt on Nov 16, never resumed, and still showed
+  as running because its meta file was never marked finished. The watch now also checks any older
+  agent whose meta lacks `"finished": true`, and a last line `[Request interrupted by user ...]` is
+  reported at once as `STALL interrupted`, with the agent's last call.
 - **"Blocked" is read as a status only** (`Blocked:`, `**BLOCKED**`, `blocked on ...`), because the
   app's own words include "blocked moves stay blocked".
 - **`--fresh`, `--ignore`, `--grace-minutes`, `--wake-minutes`, `--done-minutes`,

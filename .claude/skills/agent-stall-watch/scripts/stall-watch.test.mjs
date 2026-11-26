@@ -73,9 +73,9 @@ function makeCase(name) {
   return { name, sid, projects, temp, sub, tasks, pad, state: path.join(pad, "agent-stall-watch.state.json") };
 }
 
-function addAgent(c, desc, lines, minAgo, depth = 1) {
+function addAgent(c, desc, lines, minAgo, depth = 1, meta = {}) {
   const id = agentId();
-  fs.writeFileSync(path.join(c.sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: "general-purpose", description: desc, spawnDepth: depth }));
+  fs.writeFileSync(path.join(c.sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: "general-purpose", description: desc, spawnDepth: depth, ...meta }));
   const file = path.join(c.sub, `agent-${id}.jsonl`);
   fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
   setAgo(file, minAgo);
@@ -208,6 +208,38 @@ const idSilent = addAgent(cSilent, "review agent R", [userPrompt(30, "review"), 
 {
   const r = watchSync(cSilent);
   check("no reply 21 min after a tool result: STALL open-call", r.out.startsWith(`STALL open-call agent=${idSilent}`) && r.out.includes("no reply for 21 min"), r.out);
+}
+
+// an agent interrupted at a turned-down prompt: reported at once, with its last call
+const interruptedLines = (min) => [
+  userPrompt(min + 5, "fix the staff table"),
+  toolUse(min + 1, "toolu_rm1", "Bash", { command: "rm -f /c/staff-after-*.png; echo done" }),
+  userResult(min, "toolu_rm1", "The user doesn't want to proceed with this tool use. The tool use was rejected."),
+  { type: "user", timestamp: iso(min), message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } },
+];
+const cInt = makeCase("interrupted");
+const idInt = addAgent(cInt, "fix agent R staff", interruptedLines(3), 3);
+{
+  const r = watchSync(cInt);
+  check(
+    "an agent interrupted 3 min ago: STALL interrupted at once, naming its last call",
+    r.out.startsWith(`STALL interrupted agent=${idInt}`) && r.out.includes("rm -f /c/staff-after") && r.out.includes(`--ignore ${idInt}`) && oneLine(r.out),
+    r.out,
+  );
+}
+
+// agents quiet for 10 days: one never marked finished is still checked, a finished one is not
+const cStale = makeCase("stale");
+const idStaleOpen = addAgent(cStale, "fix agent R old", interruptedLines(14_400), 14_400);
+const idStaleDone = addAgent(cStale, "fix agent S old", interruptedLines(14_400), 14_400, 1, { finished: true });
+{
+  const r = watchSync(cStale);
+  check("an unfinished agent older than the window: STALL interrupted, with days and a date", r.out.startsWith(`STALL interrupted agent=${idStaleOpen}`) && r.out.includes("stopped 10 days ago at 20") && oneLine(r.out), r.out);
+  const t = spawnSync(process.execPath, [...baseArgs(cStale), "--once"], { encoding: "utf8", timeout: 20_000 });
+  const table = t.stdout || "";
+  check("the table lists the unfinished old agent and leaves out the finished one", table.includes(idStaleOpen) && !table.includes(idStaleDone) && table.includes("interrupted"), table.slice(0, 600));
+  const r2 = watchSync(cStale, ["--ignore", idStaleOpen, "--max-loops", "4"]);
+  check("--ignore leaves a handled interrupted agent out", !r2.out.startsWith("STALL") && !r2.out.startsWith("IMPASSE"), r2.out);
 }
 
 // 4. a long run whose log keeps changing

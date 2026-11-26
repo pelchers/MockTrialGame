@@ -20,6 +20,7 @@ session id is the folder above your scratchpad: `...\Temp\claude\<hash>\<session
 ## Reading the line
 
 ```text
+STALL interrupted agent=a1b2... "fix agent R": stopped 10 days ago at 2026-11-16 02:04Z when a tool call was turned down or Esc was pressed, and it never resumed. It is not marked finished, so it still shows as running; its last call: Bash "rm -f ...". Check whether another agent finished its work; resume it with SendMessage if not, then leave it out with --ignore a1b2...
 STALL open-call agent=a1b2... "fix agent FX": Bash call open 20 min since 06:21Z, over the 15 min limit (a held permission prompt or a hang): "rm -rf ..."
 STALL waiting agent=a1b2... "tests agent T": idle 10 min, says "Waiting for task b1234abcd (the full Playwright run)."; the task it waits on ended and it has not woken; task b1234abcd ended (exit 1) at 06:33Z, 8 min ago, output C:\...\tasks\b1234abcd.output
 STALL waiting agent=a1b2... "lead": idle 40 min, says "Waiting for FA's report."; nothing active for 35 min (newest: agent-....jsonl at 06:06Z); it names no task id; also waiting: a5c6... "fix agent FA"
@@ -30,6 +31,12 @@ ALREADY a stall watcher (pid 42212) is running for session ..., started 06:41Z, 
 ```
 
 ## What to do with each
+
+**STALL interrupted.** The agent stopped at a turned-down prompt or an Esc and will never go on by
+itself, yet Claude Code still lists it as running. Check whether its work was finished by someone
+else (the phase review usually says so). If not, resume it with SendMessage and what is left of its
+brief. If it was, send it "your work is done; make no tool calls; reply closed". It answers in one
+turn and is then marked finished. Then start the watch again, without `--fresh`.
 
 **STALL waiting.** Read the end of the output file the line names (or the run log the agent
 named in the scratchpad). Wake the agent with SendMessage: the run ended, its counts or first

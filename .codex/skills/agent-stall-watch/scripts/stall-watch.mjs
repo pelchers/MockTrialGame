@@ -341,6 +341,17 @@ function watcherAlive(s, now = Date.now()) {
 
 const transcriptCache = new Map();
 
+// The line Claude Code writes when the user turns down a tool call or presses Esc. The agent then
+// stops for good: nothing wakes it, and its meta file is never marked finished.
+const INTERRUPT_RE = /^\s*\[Request interrupted by user/;
+
+function userText(o) {
+  const c = o.message?.content;
+  if (typeof c === "string") return c;
+  if (!Array.isArray(c)) return "";
+  return c.filter((b) => b && b.type === "text" && typeof b.text === "string").map((b) => b.text).join("\n");
+}
+
 function summarize(conv) {
   const out = { state: "empty", open: [], words: "", lastAssistantTs: NaN, sinceTs: NaN, stop: null };
   if (!conv.length) return out;
@@ -356,6 +367,7 @@ function summarize(conv) {
   }
   const last = conv[conv.length - 1];
   out.sinceTs = tsOf(last);
+  out.interrupted = last.type === "user" && INTERRUPT_RE.test(userText(last));
   if (lastA >= 0) {
     const msgId = conv[lastA].message?.id;
     const parts = msgId ? conv.filter((o) => o.type === "assistant" && o.message?.id === msgId) : [conv[lastA]];
@@ -373,9 +385,11 @@ function summarize(conv) {
     out.lastAssistantTs = tmax;
     out.words = texts.join("\n\n");
     out.open = uses.filter((u) => !results.has(u.id));
+    out.lastUse = uses.length ? uses[uses.length - 1] : null;
     out.stop = parts[parts.length - 1].message?.stop_reason ?? null;
   }
-  if (last.type === "user") out.state = "thinking";
+  if (out.interrupted) out.state = "interrupted";
+  else if (last.type === "user") out.state = "thinking";
   else if (out.open.some((u) => !LONG_TOOLS.has(u.name))) out.state = "open-call";
   else if (out.open.length) out.state = "subagent";
   else if (out.stop === "tool_use") out.state = "thinking"; // lines of a message still being written
@@ -518,13 +532,18 @@ function listAgents(ctx, cutoff, ignore) {
     } catch {
       continue;
     }
-    if (st.mtimeMs < cutoff) continue;
     let meta = {};
     try {
       meta = JSON.parse(fs.readFileSync(path.join(ctx.subagentsDir, `agent-${id}.meta.json`), "utf8"));
     } catch {
       // no meta file
     }
+    // An agent quiet since before the window is skipped only when Claude Code marked it finished.
+    // One left unfinished (interrupted at a prompt, or dropped) shows as running however old it is,
+    // so it is checked too. Measured 2026-11-26: f3's fix agent R, interrupted on Nov 16, showed as
+    // running for 10 days while the 6-hour window hid it.
+    const stale = st.mtimeMs < cutoff;
+    if (stale && (meta.finished === true || !meta.description)) continue;
     let s;
     try {
       s = analyzeTranscript(file, st.size, st.mtimeMs);
@@ -537,6 +556,7 @@ function listAgents(ctx, cutoff, ignore) {
       mtimeMs: st.mtimeMs,
       desc: oneLine(meta.description || "(no description)"),
       depth: Number(meta.spawnDepth) || 0,
+      stale,
       ...s,
     });
   }
@@ -586,6 +606,19 @@ function evaluate(ctx, o, now, watchStart, state) {
   const waiters = [];
   for (const a of agents) {
     a.tasks = [];
+    if (a.state === "interrupted") {
+      // Stopped for good at a turned-down prompt or an Esc. Report it at once: no wait helps.
+      a.forMs = now - (Number.isFinite(a.sinceTs) ? a.sinceTs : a.mtimeMs);
+      a.call = a.lastUse || null;
+      stalls.push({ kind: "interrupted", sub: "interrupted", agent: a, key: `interrupted:${a.id}`, rank: 0 });
+      continue;
+    }
+    if (a.state === "subagent" && a.stale) {
+      // An Agent call open since before the window: nothing it waits on is still moving.
+      a.forMs = now - a.mtimeMs;
+      stalls.push({ kind: "open-call", sub: "silent", agent: a, key: `silent:${a.id}:${a.mtimeMs}`, rank: 2 });
+      continue;
+    }
     if (a.state === "open-call") {
       const call = a.open.find((u) => !LONG_TOOLS.has(u.name));
       const since = Number.isFinite(call.ts) ? call.ts : a.mtimeMs;
@@ -655,6 +688,14 @@ function othersWaiting(ev, except) {
 function stallLine(s, ev, o) {
   const a = s.agent;
   const who = `agent=${a.id} ${quote(a.desc, 80)}`;
+  if (s.sub === "interrupted") {
+    const last = a.call ? `; its last call: ${a.call.name} ${quote(callText(a.call), 160)}` : "";
+    const at = ev.now - a.forMs;
+    const long = a.forMs >= 20 * HOUR;
+    const howLong = a.forMs >= 48 * HOUR ? `${Math.floor(a.forMs / (24 * HOUR))} days` : `${mins(a.forMs)} min`;
+    const when = long ? new Date(at).toISOString().slice(0, 16).replace("T", " ") + "Z" : hhmm(at);
+    return `STALL interrupted ${who}: stopped ${howLong} ago at ${when} when a tool call was turned down or Esc was pressed, and it never resumed. It is not marked finished, so it still shows as running${last}. Check whether another agent finished its work; resume it with SendMessage if not, then leave it out with --ignore ${a.id}`;
+  }
   if (s.sub === "call") {
     return `STALL open-call ${who}: ${a.call.name} call open ${mins(a.forMs)} min since ${hhmm(ev.now - a.forMs)}, over the ${o.openMinutes} min limit (a held permission prompt or a hang): ${quote(callText(a.call), 200)}`;
   }
@@ -670,6 +711,7 @@ function stallLine(s, ev, o) {
 }
 
 function shortKind(s) {
+  if (s.sub === "interrupted") return `still stopped after the interruption (${mins(s.agent.forMs)} min)`;
   if (s.sub === "call") return `${s.agent.call.name} call still open (${mins(s.agent.forMs)} min)`;
   if (s.sub === "silent") return `still no reply (${mins(s.agent.forMs)} min)`;
   return `still idle and waiting (${mins(s.agent.forMs)} min), says ${quote(s.agent.quote, 160)}`;
@@ -712,6 +754,7 @@ function decide(ev, o, run) {
 // --once table
 
 function stateLabel(a) {
+  if (a.state === "interrupted") return "interrupted";
   if (a.state === "open-call") return `open call ${a.call ? a.call.name : ""}`.trim();
   if (a.state === "thinking") return "working";
   if (a.state === "subagent") return "waiting on subagent";

@@ -24,11 +24,15 @@ You get a session id (or `latest`) and, sometimes, a STALL or IMPASSE line the w
 
 1. Run, from the repo root:
    `node .claude/skills/agent-stall-watch/scripts/stall-watch.mjs --session <id> --once`
-2. Read the table: one row per agent changed in the window, with its state (`open call <tool>`,
-   `working`, `idle`, `idle, waiting`, `idle, waits on user`), how long, the command or last words
+2. Read the table: one row per agent changed in the window, plus any older agent never marked
+   finished, with its state (`interrupted`, `open call <tool>`, `working`, `idle`,
+   `idle, waiting`, `idle, waits on user`), how long, the command or last words
    under it, and the state of any task it names. The last line, `verdict now:`, is what the
    watcher would print at this moment.
 3. For each agent that is stuck, look one step further:
+   - **Interrupted.** It stopped at a turned-down prompt or an Esc and will not go on by itself.
+     Say when, and its last call. Check the feature's phase review in `.adr/` for whether someone
+     finished its work, and say so: resume it if not, close it if so.
    - **Open call.** Print the command from the table. If it is over 10 minutes and the tool is
      Bash or PowerShell, the harness's foreground limit has passed, so it is a held permission
      prompt or a hang. Say which. SendMessage cannot reach an agent while its call is open.

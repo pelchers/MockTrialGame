@@ -39,8 +39,13 @@ node .claude/skills/agent-stall-watch/scripts/stall-watch.mjs --session <session
 
 Every 60 seconds it looks at the agents whose transcripts changed since the watch started or in
 the last 6 hours (`~/.claude/projects/<project>/<session-id>/subagents/agent-<id>.jsonl`, with the
-description from `agent-<id>.meta.json`). For each agent it reads the end of the transcript:
+description from `agent-<id>.meta.json`). It also checks any older agent whose meta file is not
+marked `"finished": true`, however old: such an agent still shows as running in Claude Code. On
+2026-11-26 the 6-hour window hid f3's fix agent R, interrupted at a turned-down prompt on Nov 16,
+for 10 days. For each agent it reads the end of the transcript:
 
+- a last line `[Request interrupted by user ...]` means the agent was stopped at a turned-down
+  prompt or an Esc and will never resume by itself
 - a `tool_use` in the agent's last message with no `tool_result` is an open call
 - a last message that ended the turn is idle; its text is the agent's last words
 - a tool result or message with no reply after it means the agent is working
@@ -57,6 +62,7 @@ check every two minutes.
 
 | Line | When | What you do |
 |------|------|-------------|
+| `STALL interrupted` | An agent's last line says it was interrupted (a turned-down tool call or an Esc). Reported at once, at any age, with its last call. | Check whether another agent finished its work (the phase review usually says). If not, resume it with SendMessage and the rest of its brief. If so, send it "your work is done, make no tool calls, reply closed", which marks it finished. Then start the watch again. |
 | `STALL open-call` | An agent has had a tool call open over 15 min (the Bash foreground limit is 10, so it is a held permission prompt or a hang), or no reply 15 min after its last tool result. | Read the command it prints. A held prompt cannot be cleared by SendMessage: tell the user which agent and command wait for approval, or stop that agent and redo its step. Then start the watch again. |
 | `STALL waiting` | An idle agent's last words say it waits, and the task it names (`b` plus 8 letters or digits) ended over 3 min ago, or nothing has moved for 30 min. | Find the agent, read the log of the run it waits on (the line gives the output file), and wake it with SendMessage giving the result. Then start the watch again. |
 | `DONE` | No open calls, nothing active for 15 min (the main session's own transcript included), and no agent says it waits. | Nothing. Do not start it again. |
