@@ -139,10 +139,12 @@ For a lead, add three more:
    word they return lands in your context.
 6. Never start a keep-alive or sleep-loop task to stay alive. A keep-alive shows you as running in
    the user's terminal for hours, which reads as a stalled agent, and its end wakes you for nothing.
-7. Start your agents as foreground Agent calls, several in one message so they run at once. Your
-   turn stays open until they all return, and their results come straight to you. Measured
-   2026-11-27: a lead that started background agents and then had nothing of its own running never
-   got their results. They went to the main session, and the lead sat idle for up to 74 minutes.
+7. While your agents run, keep your turn open with a bounded foreground wait: a `node` or `bash`
+   check of at most 9 minutes per call that watches their report files or transcripts and returns
+   as soon as one finishes. Repeat it until they are all done. Measured 2026-11-27: a lead that
+   started agents and then had nothing of its own running never got their results. They went to
+   the main session, and the lead sat idle for up to 74 minutes. Asking for foreground Agent calls
+   does not help: from a background agent, Claude Code still starts them in the background.
 
 ## Cost
 

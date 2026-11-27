@@ -56,8 +56,9 @@ agent, and it stops by itself (DONE, IMPASSE).
   FX8A2, FX8A3 and P8V4" for up to 74 minutes after they finished. The watch caught it only through
   the 30-minute quiet rule, because other agents were busy. Now an idle agent whose last words name
   agents (by the first word of their descriptions) is reported at once when every one of them has
-  finished. Leads start their agents as foreground Agent calls, several in one message, so their
-  turn stays open and the results come back to them.
+  finished. Foreground Agent calls don't help: from a background agent, Claude Code still starts
+  them in the background. So a lead keeps its turn open with bounded foreground waits (at most 9
+  minutes per call) that watch its agents' reports, and returns when one finishes.
 - **Keep-alive loops (2026-11-27).** The user still saw a general-purpose agent in the terminal
   after the cost fixes. Claude Code listed the phase 7 lead as completed, but it owned a background
   task `until [ -f flag ] || [ $SECONDS -ge $end ]; do sleep 60; done` started at 08:13Z "while
