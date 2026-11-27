@@ -293,6 +293,16 @@ addTask(cKeep, "bkeepa002", "\n[killed]\n", 5);
   check("the table notes the keep-alive loop under its agent", (t.stdout || "").includes("keep-alive loop still running: task bkeepa001") && !(t.stdout || "").includes("task blogwt001:") , (t.stdout || "").slice(0, 700));
 }
 
+// a lead names a stopped keep-alive and the run it really waits on, still going: no STALL
+const cTwo = makeCase("two-tasks");
+addAgent(cTwo, "lead L7 two", [userPrompt(40, "lead"), said(6, "I've stopped keep-alive task bstopd001. The commit still needs bstill001 (the rerun), so I'm waiting on it.")], 6, 1);
+addTask(cTwo, "bstopd001", "\n[killed]\n", 6);
+addTask(cTwo, "bstill001", "", 0);
+{
+  const r = watchSync(cTwo, ["--max-loops", "4"]);
+  check("an agent naming an ended task and a running one it waits on: no STALL", !r.out.startsWith("STALL"), r.out);
+}
+
 // a lead names a subagent's run that ended; the subagent is working on the result: no STALL
 const cOwner = makeCase("owner");
 addAgent(cOwner, "lead L7", [userPrompt(40, "lead"), said(9, "P7E3 is waiting on its e2e run (task bown00001). The others are still running, and keep-alive task bkeep0001 is still waiting.")], 9, 1);

@@ -765,9 +765,11 @@ function evaluate(ctx, o, now, watchStart, state) {
     if (!a.waiting) continue;
     waiters.push(a);
     if (a.waitsOnUser) continue;
-    const ended = a.tasks.find(
-      (x) => x.ended && now - Math.max(x.endMs, a.lastAssistantTs || 0) >= o.wakeMinutes * MIN && !ownerMovedOn(agents, a, x),
-    );
+    // An agent that names a run still going is waiting on that run, even if it also names one that
+    // ended (2026-11-27: "I've stopped keep-alive task X. ... waiting on Y" with Y still running).
+    const ended = namesRunningTask
+      ? null
+      : a.tasks.find((x) => x.ended && now - Math.max(x.endMs, a.lastAssistantTs || 0) >= o.wakeMinutes * MIN && !ownerMovedOn(agents, a, x));
     if (ended) {
       stalls.push({ kind: "waiting", sub: "task-ended", agent: a, task: ended, key: `wait:${a.id}:${a.lastAssistantTs}`, rank: 1 });
     } else if (quietMs >= o.quietMinutes * MIN) {
