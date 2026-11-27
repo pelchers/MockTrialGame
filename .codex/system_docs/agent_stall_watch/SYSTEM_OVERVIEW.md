@@ -50,6 +50,12 @@ agent, and it stops by itself (DONE, IMPASSE).
   size and reports `COST heavy` once per agent when one that will call again passes 450k. It never
   escalates to IMPASSE. CDP also sets `autoCompactWindow` to 400000, which a replay of 8,827 real
   calls put at about 43% less usage. A 1-hour subagent cache was measured at only 3% and left off.
+- **A run named by one agent but owned by another (2026-11-27).** A lead wrote "P7E3 is waiting
+  on its e2e run (task b...)" and also named its own keep-alive task, so it read as waiting. When
+  P7E3's run ended, the watch flagged the lead, though P7E3 was already working on the result. A
+  `STALL waiting` for an ended run is now skipped when another agent started that run (its
+  transcript holds "Command running in background with ID: <id>") and is working again or wrote
+  after the run ended.
 - **"Blocked" is read as a status only** (`Blocked:`, `**BLOCKED**`, `blocked on ...`), because the
   app's own words include "blocked moves stay blocked".
 - **`--fresh`, `--ignore`, `--grace-minutes`, `--wake-minutes`, `--done-minutes`,

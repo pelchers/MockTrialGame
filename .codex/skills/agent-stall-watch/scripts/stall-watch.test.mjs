@@ -248,6 +248,29 @@ const idStaleDone = addAgent(cStale, "fix agent S old", interruptedLines(14_400)
   check("--ignore leaves a handled interrupted agent out", !r2.out.startsWith("STALL") && !r2.out.startsWith("IMPASSE"), r2.out);
 }
 
+// a lead names a subagent's run that ended; the subagent is working on the result: no STALL
+const cOwner = makeCase("owner");
+addAgent(cOwner, "lead L7", [userPrompt(40, "lead"), said(9, "P7E3 is waiting on its e2e run (task bown00001). The others are still running, and keep-alive task bkeep0001 is still waiting.")], 9, 1);
+addTask(cOwner, "bkeep0001", "", 0);
+addAgent(
+  cOwner,
+  "worker P7E3",
+  [
+    userPrompt(30, "fix the car page"),
+    toolUse(20, "toolu_own1", "Bash", { command: "pnpm e2e", run_in_background: true }),
+    userResult(20, "toolu_own1", "Command running in background with ID: bown00001. Output is being written to: x"),
+    said(19, "Waiting for task bown00001."),
+    userPrompt(1, "<task-notification><task-id>bown00001</task-id><status>completed</status></task-notification>"),
+  ],
+  1,
+  2,
+);
+addTask(cOwner, "bown00001", "  3 failed\n\n[exited with code 1]\n", 8);
+{
+  const r = watchSync(cOwner, ["--max-loops", "4"]);
+  check("a lead naming a subagent's ended run while the subagent works on it: no STALL", !r.out.startsWith("STALL"), r.out);
+}
+
 // a waiting agent with a 650k context: COST once, then never again and never an IMPASSE
 const cHeavy = makeCase("heavy");
 const idHeavy = addAgent(cHeavy, "lead L big", [userPrompt(30, "lead"), saidWithContext(2, "Waiting for task bheavy001 (the full e2e run).", 650_000)], 2);

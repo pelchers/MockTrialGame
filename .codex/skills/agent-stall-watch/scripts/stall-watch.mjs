@@ -604,6 +604,26 @@ function newestActivity(ctx, agents) {
   return { ms: best.mtimeMs, source: best, servers };
 }
 
+// A lead often names a subagent's run in its own last words ("P7E3 is waiting on task b..."). The
+// run then ends and the subagent, not the lead, picks up the result. So a run started by another
+// agent that is working again, or that wrote after the run ended, is that agent's to handle, and
+// the agent that only named it is not stalled on it. Measured 2026-11-27 (a false STALL waiting).
+const BG_ID_TEXT = "Command running in background with ID: ";
+function ownerMovedOn(agents, a, task) {
+  for (const b of agents) {
+    if (b === a) continue;
+    let text = "";
+    try {
+      text = readTail(b.file, TAIL_START).text;
+    } catch {
+      continue;
+    }
+    if (!text.includes(BG_ID_TEXT + task.id)) continue;
+    if (b.state !== "idle" || (Number.isFinite(b.lastAssistantTs) && b.lastAssistantTs > task.endMs)) return true;
+  }
+  return false;
+}
+
 function evaluate(ctx, o, now, watchStart, state) {
   const cutoff = Math.min(watchStart, now - o.windowHours * HOUR);
   const ignore = new Set([...(Array.isArray(state.ignore) ? state.ignore : []), ...o.ignore]);
@@ -671,7 +691,9 @@ function evaluate(ctx, o, now, watchStart, state) {
     if (!a.waiting) continue;
     waiters.push(a);
     if (a.waitsOnUser) continue;
-    const ended = a.tasks.find((x) => x.ended && now - Math.max(x.endMs, a.lastAssistantTs || 0) >= o.wakeMinutes * MIN);
+    const ended = a.tasks.find(
+      (x) => x.ended && now - Math.max(x.endMs, a.lastAssistantTs || 0) >= o.wakeMinutes * MIN && !ownerMovedOn(agents, a, x),
+    );
     if (ended) {
       stalls.push({ kind: "waiting", sub: "task-ended", agent: a, task: ended, key: `wait:${a.id}:${a.lastAssistantTs}`, rank: 1 });
     } else if (quietMs >= o.quietMinutes * MIN) {
