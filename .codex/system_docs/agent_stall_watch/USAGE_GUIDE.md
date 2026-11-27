@@ -24,6 +24,7 @@ STALL interrupted agent=a1b2... "fix agent R": stopped 10 days ago at 2026-11-16
 STALL open-call agent=a1b2... "fix agent FX": Bash call open 20 min since 06:21Z, over the 15 min limit (a held permission prompt or a hang): "rm -rf ..."
 STALL waiting agent=a1b2... "tests agent T": idle 10 min, says "Waiting for task b1234abcd (the full Playwright run)."; the task it waits on ended and it has not woken; task b1234abcd ended (exit 1) at 06:33Z, 8 min ago, output C:\...\tasks\b1234abcd.output
 STALL waiting agent=a1b2... "lead": idle 40 min, says "Waiting for FA's report."; nothing active for 35 min (newest: agent-....jsonl at 06:06Z); it names no task id; also waiting: a5c6... "fix agent FA"
+COST heavy agent=a1b2... "lead L": its last call sent 705k tokens of context, over the 450k limit, and every later call re-reads all of it. It is waiting, so its next wake pays this again. Hand it off to a fresh agent at its next commit or phase end: it writes a handoff file, stops everything it started, and ends. Reported once for this agent.
 DONE no open calls, nothing active for 20 min, no agent waiting (2 agent(s) checked, changed since 00:41Z)
 IMPASSE repeat agent=a1b2... "fix agent FX": the same open-call stall was reported at 06:41Z and nothing changed: Bash call still open (20 min). Waking it did not help.
 IMPASSE user: 1 agent(s) wait on the user and nothing else is running: agent=a1b2... "money agent M" says "Blocked: this needs the user to choose the deposit rule."
@@ -46,6 +47,13 @@ error, and what to do next. Then start the watch again, without `--fresh`.
 it is a held permission prompt or a hang. SendMessage does not reach an agent while its call is
 open. Tell the user which agent and which command wait for approval, or stop that agent and redo
 its step another way. Then start the watch again.
+
+**COST heavy.** Nothing is stuck, but the agent is expensive to keep: each call re-reads its
+whole context. Send it a SendMessage asking it to hand off at its next commit or phase end. It
+should write a handoff file, stop everything it started (servers too), and end. Then start a fresh
+agent from the handoff. Start the watch again: the same agent is not reported twice. If many
+agents pass the limit, check that `autoCompactWindow` is set in `.claude/settings.json` (CDP uses
+400000) and that the session was started after it was set.
 
 **DONE.** Nothing to do. Do not start it again.
 
@@ -76,6 +84,7 @@ when. If they want the rest of the chain watched, start it with `--ignore <agent
 | `--grace-minutes` | 5 | After a restart, a stall seen before is only an IMPASSE after this long |
 | `--wake-minutes` | 3 | How long a waiter has to wake after its task ends |
 | `--window-hours` | 6 | Agents changed in this many hours (or since the watch started) are checked |
+| `--heavy-k` | 450 | An agent that will call again with over this many thousand tokens of context: COST (0 turns it off) |
 | `--interval-ms` | 60000 | Time between checks |
 
 ## Briefs for agents

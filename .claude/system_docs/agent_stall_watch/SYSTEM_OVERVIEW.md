@@ -44,6 +44,12 @@ agent, and it stops by itself (DONE, IMPASSE).
   as running because its meta file was never marked finished. The watch now also checks any older
   agent whose meta lacks `"finished": true`, and a last line `[Request interrupted by user ...]` is
   reported at once as `STALL interrupted`, with the agent's last call.
+- **A cost check (2026-11-27).** The user asked whether agents left alive in the footer burn
+  tokens. Measured: an idle agent makes no calls, but each wake re-reads its whole context, and on
+  Opus 5.5 agents grew to 570k to 967k before compacting. The watch now prints each agent's context
+  size and reports `COST heavy` once per agent when one that will call again passes 450k. It never
+  escalates to IMPASSE. CDP also sets `autoCompactWindow` to 400000, which a replay of 8,827 real
+  calls put at about 43% less usage. A 1-hour subagent cache was measured at only 3% and left off.
 - **"Blocked" is read as a status only** (`Blocked:`, `**BLOCKED**`, `blocked on ...`), because the
   app's own words include "blocked moves stay blocked".
 - **`--fresh`, `--ignore`, `--grace-minutes`, `--wake-minutes`, `--done-minutes`,

@@ -9,7 +9,7 @@ are done or stuck for good.
 In a long autonomous session the main session hands work to background agents, and they hand
 work to their own agents. The main session only acts when a notice arrives, so one agent waiting
 on something that never sends a notice holds up the whole chain. The watch reads the session's
-transcripts, task output files and scratchpad once a minute and ends with one line (STALL, DONE
+transcripts, task output files and scratchpad once a minute and ends with one line (STALL, COST, DONE
 or IMPASSE), which arrives in the main session as one notice.
 
 ## Problem it solves
@@ -38,7 +38,7 @@ flowchart LR
   W -->|reads| K[task output files<br/>tasks/id.output]
   W -->|reads| S[scratchpad files]
   W <-->|pid, heartbeat, reports| F[state file in scratchpad]
-  W -->|one line: STALL, DONE, IMPASSE| M
+  W -->|one line: STALL, COST, DONE, IMPASSE| M
   M -->|SendMessage with the run's result| A[stuck agent]
   M -->|after a STALL| W
 ```

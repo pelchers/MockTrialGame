@@ -183,6 +183,8 @@ Flags:
                        IMPASSE (default 5)
   --wake-minutes N     how long after its task ends an idle waiter has to wake (default 3)
   --window-hours N     agents changed in this many hours are checked (default 6)
+  --heavy-k N          an agent whose last call sent more than N thousand tokens of context =
+                       COST, reported once per agent (default 450; 0 turns it off)
   --interval-ms N      time between checks (default 60000)
   --ignore a,b         agent ids (or prefixes) to leave out; kept in the state file
   --fresh              forget earlier reports and ignores for this session (new long session)
@@ -206,6 +208,7 @@ function parseArgs(argv) {
     graceMinutes: 5,
     wakeMinutes: 3,
     windowHours: 6,
+    heavyK: 450,
     intervalMs: 60_000,
     maxLoops: 0,
     ignore: [],
@@ -233,6 +236,7 @@ function parseArgs(argv) {
       case "--help": case "-h": o.help = true; break;
       case "--quiet-minutes": o.quietMinutes = num(k, val()); break;
       case "--open-minutes": o.openMinutes = num(k, val()); break;
+      case "--heavy-k": o.heavyK = num(k, val()); break;
       case "--done-minutes": o.doneMinutes = num(k, val()); break;
       case "--grace-minutes": o.graceMinutes = num(k, val()); break;
       case "--wake-minutes": o.wakeMinutes = num(k, val()); break;
@@ -353,7 +357,7 @@ function userText(o) {
 }
 
 function summarize(conv) {
-  const out = { state: "empty", open: [], words: "", lastAssistantTs: NaN, sinceTs: NaN, stop: null };
+  const out = { state: "empty", open: [], words: "", lastAssistantTs: NaN, sinceTs: NaN, stop: null, ctx: 0 };
   if (!conv.length) return out;
   const results = new Set();
   let lastA = -1;
@@ -384,6 +388,14 @@ function summarize(conv) {
     }
     out.lastAssistantTs = tmax;
     out.words = texts.join("\n\n");
+    // The context the agent's last call sent: every later call re-reads at least this much.
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const u = parts[i].message?.usage;
+      if (u) {
+        out.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+        break;
+      }
+    }
     out.open = uses.filter((u) => !results.has(u.id));
     out.lastUse = uses.length ? uses[uses.length - 1] : null;
     out.stop = parts[parts.length - 1].message?.stop_reason ?? null;
@@ -667,7 +679,15 @@ function evaluate(ctx, o, now, watchStart, state) {
     }
   }
   stalls.sort((x, y) => x.rank - y.rank || y.agent.depth - x.agent.depth || y.agent.forMs - x.agent.forMs);
-  return { now, cutoff, agents, activity, mainMs, quietMs, doneQuietMs, stalls, busy, waiters };
+  // Agents that will make more calls (working, or idle and waiting) with a context over the limit.
+  // An idle agent that is done costs nothing until something wakes it, so it is left out.
+  const heavies =
+    o.heavyK > 0
+      ? agents
+          .filter((a) => a.ctx >= o.heavyK * 1000 && a.state !== "interrupted" && (a.state !== "idle" || a.waiting))
+          .sort((x, y) => y.ctx - x.ctx)
+      : [];
+  return { now, cutoff, agents, activity, mainMs, quietMs, doneQuietMs, stalls, busy, waiters, heavies };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -725,6 +745,18 @@ function decide(ev, o, run) {
     const s = fresh[0];
     return { word: "STALL", key: s.key, line: stallLine(s, ev, o) };
   }
+  // A heavy context is reported once per agent and never becomes an IMPASSE: the fix (a handoff
+  // at the agent's next commit) can take an hour, and nothing is stuck meanwhile.
+  const heavy = (ev.heavies || []).find((a) => !reported[`heavy:${a.id}`]);
+  if (heavy) {
+    const k = Math.round(heavy.ctx / 1000);
+    const waits = heavy.waiting ? " It is waiting, so its next wake pays this again." : "";
+    return {
+      word: "COST",
+      key: `heavy:${heavy.id}`,
+      line: `COST heavy agent=${heavy.id} ${quote(heavy.desc, 80)}: its last call sent ${k}k tokens of context, over the ${o.heavyK}k limit, and every later call re-reads all of it.${waits} Hand it off to a fresh agent at its next commit or phase end: it writes a handoff file, stops everything it started, and ends. Reported once for this agent.`,
+    };
+  }
   if (seen.length) {
     if (run.uptimeMs < o.graceMinutes * MIN) return { word: null, why: `a stall reported before is still there; giving the woken agent ${o.graceMinutes} min` };
     const s = seen[0];
@@ -773,7 +805,7 @@ function printOnce(ctx, o, ev, verdict, state) {
       doneQuietMin: ev.doneQuietMs / MIN,
       activity: ev.activity.source.path,
       servers: ev.activity.servers.map((s) => s.path),
-      agents: ev.agents.map((a) => ({ id: a.id, desc: a.desc, state: a.state, waiting: !!a.waiting, waitsOnUser: !!a.waitsOnUser, tasks: (a.tasks || []).map((t) => t.id) })),
+      agents: ev.agents.map((a) => ({ id: a.id, desc: a.desc, state: a.state, waiting: !!a.waiting, waitsOnUser: !!a.waitsOnUser, ctx: a.ctx || 0, heavy: (ev.heavies || []).includes(a), tasks: (a.tasks || []).map((t) => t.id) })),
       watcher: watcherAlive(state) ? state.pid : null,
     };
     console.log(JSON.stringify(out, null, 2));
@@ -787,11 +819,13 @@ function printOnce(ctx, o, ev, verdict, state) {
   const alive = watcherAlive(state);
   lines.push(`state:       ${ctx.stateFile} (watcher ${alive ? `running, pid ${state.pid}, since ${hhmm(state.startedAt)}, last check ${hhmm(state.heartbeatAt)}` : "not running"})`);
   lines.push("");
-  const rows = [["AGENT", "DEPTH", "STATE", "FOR", "DESCRIPTION"]];
+  const rows = [["AGENT", "DEPTH", "STATE", "FOR", "CONTEXT", "DESCRIPTION"]];
   const notes = new Map();
   const sorted = [...ev.agents].sort((x, y) => y.mtimeMs - x.mtimeMs);
+  const heavy = new Set((ev.heavies || []).map((a) => a.id));
   for (const a of sorted) {
-    rows.push([a.id, String(a.depth), stateLabel(a), `${mins(a.forMs)} min`, cut(a.desc, 60)]);
+    const ctxText = a.ctx ? `${Math.round(a.ctx / 1000)}k${heavy.has(a.id) ? " !" : ""}` : "-";
+    rows.push([a.id, String(a.depth), stateLabel(a), `${mins(a.forMs)} min`, ctxText, cut(a.desc, 60)]);
     const n = [];
     if (a.state === "open-call" && a.call) n.push(`call: ${quote(callText(a.call), 120)}`);
     if (a.waiting) n.push(`says: ${quote(a.quote, 140)}`);

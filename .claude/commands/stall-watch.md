@@ -8,7 +8,7 @@ invocable: true
 
 Runs the `agent-stall-watch` component (skill `agent-stall-watch`, agent
 `agent-stall-watch-agent`). The watcher reads this session's agent transcripts, task output files
-and scratchpad, and ends with one line: STALL, DONE or IMPASSE.
+and scratchpad, and ends with one line: STALL, COST, DONE or IMPASSE.
 
 `$ARGUMENTS` selects the operation (default `status`):
 

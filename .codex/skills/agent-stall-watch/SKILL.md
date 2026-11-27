@@ -1,6 +1,6 @@
 ---
 name: agent-stall-watch
-description: Watch a long autonomous session's background agents and wake the main session when the chain stalls. One node script (no dependencies) reads the agent transcripts, the background task output files and the session scratchpad, and exits with one line - STALL (an agent has a tool call open too long, or it waits on a run that ended or on nothing that moves), DONE (all finished) or IMPASSE (the same stall came back, or everyone waits on the user). Starts by itself through a UserPromptSubmit hook when the user asks for a long autonomous session, and stops by itself on DONE or IMPASSE. Use when starting a long autonomous or agentic session, when a STALL notice arrives, when the user asks whether agents are stuck, or on /stall-watch.
+description: Watch a long autonomous session's background agents and wake the main session when the chain stalls. One node script (no dependencies) reads the agent transcripts, the background task output files and the session scratchpad, and exits with one line - STALL (an agent has a tool call open too long, was interrupted, or waits on a run that ended or on nothing that moves), COST (an agent that will call again carries a context over 450k tokens), DONE (all finished) or IMPASSE (the same stall came back, or everyone waits on the user). Starts by itself through a UserPromptSubmit hook when the user asks for a long autonomous session, and stops by itself on DONE or IMPASSE. Use when starting a long autonomous or agentic session, when a STALL notice arrives, when the user asks whether agents are stuck, or on /stall-watch.
 ---
 
 # Agent Stall Watch
@@ -65,6 +65,7 @@ check every two minutes.
 | `STALL interrupted` | An agent's last line says it was interrupted (a turned-down tool call or an Esc). Reported at once, at any age, with its last call. | Check whether another agent finished its work (the phase review usually says). If not, resume it with SendMessage and the rest of its brief. If so, send it "your work is done, make no tool calls, reply closed", which marks it finished. Then start the watch again. |
 | `STALL open-call` | An agent has had a tool call open over 15 min (the Bash foreground limit is 10, so it is a held permission prompt or a hang), or no reply 15 min after its last tool result. | Read the command it prints. A held prompt cannot be cleared by SendMessage: tell the user which agent and command wait for approval, or stop that agent and redo its step. Then start the watch again. |
 | `STALL waiting` | An idle agent's last words say it waits, and the task it names (`b` plus 8 letters or digits) ended over 3 min ago, or nothing has moved for 30 min. | Find the agent, read the log of the run it waits on (the line gives the output file), and wake it with SendMessage giving the result. Then start the watch again. |
+| `COST heavy` | An agent that will call again (working, or idle and waiting) sent over 450k tokens of context on its last call. Every later call re-reads all of it. Reported once per agent; it never becomes an IMPASSE. | Tell the agent to hand off at its next commit or phase end: write a handoff file, stop everything it started (servers too), and end. Start a fresh agent from the handoff. Then start the watch again. If agents keep passing 450k, check that `autoCompactWindow` is set (see Cost below). |
 | `DONE` | No open calls, nothing active for 15 min (the main session's own transcript included), and no agent says it waits. | Nothing. Do not start it again. |
 | `IMPASSE repeat` | A stall already reported (same agent, same open call or same last words) is still there 5 min after the restart. Waking did not help. | Do not start it again. Tell the user in plain words what is stuck and on whom. |
 | `IMPASSE user` | Every waiting agent says it waits on the user ("needs the user", "waiting on the user", a `Blocked:` status) and nothing else runs. | Do not start it again. Tell the user what each agent needs from them. |
@@ -126,6 +127,34 @@ Put these two rules in every brief that might start a run and wait on it:
    task ends at once, and no notice comes when the real run ends.
 2. When you say you are waiting, name the task id, for example "Waiting for task bnm5j70bk (the
    focus test three times)". The watch then knows when that run ended.
+
+For a lead, add three more:
+
+3. Lead one phase, then hand off. At the phase commit, write a handoff file, stop everything you
+   started, and end. The main session starts the next lead from the handoff.
+4. Never hold long-lived dev servers. The main session owns them. Stop any server you start for a
+   test before you report. An agent holding a server never finishes and shows as alive for good.
+5. Ask your subagents to write long reports to a file and return a short summary, because every
+   word they return lands in your context.
+
+## Cost
+
+Measured in CDP session 99e9d550 on 2026-11-26 and 27, with Claude Code 2.1.332 on Opus 5.5:
+
+- An idle agent makes no model calls, so it costs nothing while it waits. It pays when something
+  wakes it: a task ending, a subagent reporting, a SendMessage. The lead made no calls during a
+  40-minute wait.
+- Each call re-sends the agent's whole context. Opus 5.5 compacts only at about 967k tokens by
+  default, so worker agents grew to between 570k and 967k. The f10 lead read about 700k per call
+  over 547 calls in a day.
+- Subagents get a 5-minute prompt cache. A longer wait rebuilds the whole context once. Setting
+  `subagentPromptCacheTtl` to `1h` would have saved only 3% across 8,827 calls, because every
+  ordinary cache write then costs more. Leave it at the default.
+- A smaller `autoCompactWindow` is the setting that saves. Replaying the same 8,827 calls: 400k
+  saves about 43% (37 extra compactions across 45 agents), 300k about 51% (66). CDP sets
+  `"autoCompactWindow": 400000` in `.claude/settings.json`. Subagents inherit it.
+- Closing an old idle agent with SendMessage re-reads its whole context: about 304k tokens for a
+  one-line reply. Close old agents only when they would otherwise show as running.
 
 ## Rules
 

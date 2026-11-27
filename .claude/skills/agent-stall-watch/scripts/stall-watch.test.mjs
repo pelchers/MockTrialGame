@@ -56,6 +56,12 @@ function said(min, text) {
   return { type: "assistant", timestamp: iso(min), message: { id: `msg_said_${hex()}`, role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text }] } };
 }
 
+function saidWithContext(min, text, ctx) {
+  const m = said(min, text);
+  m.message.usage = { input_tokens: 2, cache_read_input_tokens: ctx - 1002, cache_creation_input_tokens: 1000, output_tokens: 40 };
+  return m;
+}
+
 function makeCase(name) {
   const base = path.join(RUN, name);
   const sid = `test-${name}-${STAMP}`;
@@ -240,6 +246,34 @@ const idStaleDone = addAgent(cStale, "fix agent S old", interruptedLines(14_400)
   check("the table lists the unfinished old agent and leaves out the finished one", table.includes(idStaleOpen) && !table.includes(idStaleDone) && table.includes("interrupted"), table.slice(0, 600));
   const r2 = watchSync(cStale, ["--ignore", idStaleOpen, "--max-loops", "4"]);
   check("--ignore leaves a handled interrupted agent out", !r2.out.startsWith("STALL") && !r2.out.startsWith("IMPASSE"), r2.out);
+}
+
+// a waiting agent with a 650k context: COST once, then never again and never an IMPASSE
+const cHeavy = makeCase("heavy");
+const idHeavy = addAgent(cHeavy, "lead L big", [userPrompt(30, "lead"), saidWithContext(2, "Waiting for task bheavy001 (the full e2e run).", 650_000)], 2);
+const heavyTask = addTask(cHeavy, "bheavy001", "Running 600 tests using 1 worker\n", 0);
+{
+  const r = watchSync(cHeavy);
+  check(
+    "a waiting agent with a 650k context: COST heavy, once",
+    r.out.startsWith(`COST heavy agent=${idHeavy}`) && r.out.includes("650k tokens") && r.out.includes("over the 450k limit") && oneLine(r.out),
+    r.out,
+  );
+  fs.appendFileSync(heavyTask, "  ok 1 test\n");
+  const r2 = watchSync(cHeavy, ["--max-loops", "4", "--grace-minutes", "0"]);
+  check("the same heavy agent after a restart: no second COST and no IMPASSE", r2.out.startsWith("TIMEOUT"), r2.out);
+  const t = spawnSync(process.execPath, [...baseArgs(cHeavy), "--once"], { encoding: "utf8", timeout: 20_000 });
+  check("the table shows the context, marked heavy", /650k !/.test(t.stdout || ""), (t.stdout || "").slice(0, 500));
+  const r3 = watchSync(cHeavy, ["--fresh", "--heavy-k", "0", "--max-loops", "4"]);
+  check("--heavy-k 0 turns the check off", r3.out.startsWith("TIMEOUT"), r3.out);
+}
+
+// a finished agent with a big context costs nothing more, so DONE still comes
+const cDoneHeavy = makeCase("done-heavy");
+addAgent(cDoneHeavy, "worker W big", [userPrompt(60, "work"), saidWithContext(20, "All done. The report is in notes.md.", 800_000)], 20);
+{
+  const r = watchSync(cDoneHeavy, ["--max-loops", "30", "--done-minutes", "0.02"]);
+  check("a finished agent with an 800k context: DONE, no COST", r.out.startsWith("DONE"), r.out);
 }
 
 // 4. a long run whose log keeps changing

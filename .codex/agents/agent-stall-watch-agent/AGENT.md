@@ -30,6 +30,8 @@ You get a session id (or `latest`) and, sometimes, a STALL or IMPASSE line the w
    under it, and the state of any task it names. The last line, `verdict now:`, is what the
    watcher would print at this moment.
 3. For each agent that is stuck, look one step further:
+   - **Heavy (`!` after the CONTEXT figure).** It will call again and each call re-reads that
+     many tokens. Say so with the figure, and say the next step: a handoff at its next commit.
    - **Interrupted.** It stopped at a turned-down prompt or an Esc and will not go on by itself.
      Say when, and its last call. Check the feature's phase review in `.adr/` for whether someone
      finished its work, and say so: resume it if not, close it if so.
