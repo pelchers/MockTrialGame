@@ -698,6 +698,23 @@ function ownerMovedOn(agents, a, task) {
   return false;
 }
 
+// The agents an agent's last words name, matched on the first word of their descriptions (leads
+// call their agents "FX8C2", "P7B3", "MG5" and so on). Words like "W5" that start no description
+// match nothing.
+const AGENT_NAME_RE = /\b([A-Z]{1,5}\d[A-Z0-9]*)\b/g;
+function namedAgents(agents, a, words) {
+  const names = new Set();
+  for (const m of String(words || "").matchAll(AGENT_NAME_RE)) names.add(m[1]);
+  if (!names.size) return [];
+  const out = [];
+  for (const b of agents) {
+    if (b === a) continue;
+    const first = String(b.desc || "").split(/\s+/)[0];
+    if (names.has(first)) out.push(b);
+  }
+  return out;
+}
+
 function evaluate(ctx, o, now, watchStart, state) {
   const cutoff = Math.min(watchStart, now - o.windowHours * HOUR);
   const ignore = new Set([...(Array.isArray(state.ignore) ? state.ignore : []), ...o.ignore]);
@@ -765,6 +782,18 @@ function evaluate(ctx, o, now, watchStart, state) {
     if (!a.waiting) continue;
     waiters.push(a);
     if (a.waitsOnUser) continue;
+    // A lead waiting on agents it names ("I'm waiting on FX8C2, FX8A2 and P8V4"): when every one of
+    // them has finished, it is stuck. Measured 2026-11-27: with nothing of its own running, a lead's
+    // agents send their results to the main session, so the lead never woke, 74 min in the worst case.
+    const named = namedAgents(agents, a, w);
+    if (named.length && !namesRunningTask && named.every((b) => b.state === "idle" && !b.waiting)) {
+      const lastDone = Math.max(...named.map((b) => (Number.isFinite(b.lastAssistantTs) ? b.lastAssistantTs : b.mtimeMs)));
+      if (now - Math.max(lastDone, a.lastAssistantTs || 0) >= o.wakeMinutes * MIN) {
+        a.doneAgents = named;
+        stalls.push({ kind: "waiting", sub: "agents-done", agent: a, key: `wait:${a.id}:${a.lastAssistantTs}`, rank: 1 });
+        continue;
+      }
+    }
     // An agent that names a run still going is waiting on that run, even if it also names one that
     // ended (2026-11-27: "I've stopped keep-alive task X. ... waiting on Y" with Y still running).
     const ended = namesRunningTask
@@ -838,6 +867,10 @@ function stallLine(s, ev, o) {
     return `STALL open-call ${who}: no reply for ${mins(a.forMs)} min after its last tool result or message (the model call may be hung, or the agent was stopped)`;
   }
   const taskBits = a.tasks.length ? "; " + a.tasks.map((x) => `task ${x.id} ${x.text}${x.file && x.exists ? `, output ${x.file}` : ""}`).join("; ") : "; it names no task id";
+  if (s.sub === "agents-done") {
+    const done = (a.doneAgents || []).map((b) => `${String(b.desc).split(/\s+/)[0]} (${b.id}) at ${hhmm(Number.isFinite(b.lastAssistantTs) ? b.lastAssistantTs : b.mtimeMs)}`).join(", ");
+    return `STALL waiting ${who}: idle ${mins(a.forMs)} min, says ${quote(a.quote, 200)}; every agent it names has finished (${done}) and it has not woken. With nothing of its own running, a lead's agents report to the main session instead: wake it with SendMessage and their results${othersWaiting(ev, a)}`;
+  }
   const why =
     s.sub === "task-ended"
       ? `the task it waits on ended and it has not woken`

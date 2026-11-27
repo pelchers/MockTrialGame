@@ -293,6 +293,34 @@ addTask(cKeep, "bkeepa002", "\n[killed]\n", 5);
   check("the table notes the keep-alive loop under its agent", (t.stdout || "").includes("keep-alive loop still running: task bkeepa001") && !(t.stdout || "").includes("task blogwt001:") , (t.stdout || "").slice(0, 700));
 }
 
+// a lead waits on agents it names; they all finished and it never woke: STALL at once, not after
+// 30 quiet minutes. And the same lead with one named agent still working: no STALL.
+const leadWaits = (min) => [userPrompt(90, "lead phase 8"), said(min, "I'm waiting on FX8C2, FX8A2, FX8A3 and P8V4.")];
+const doneSay = (min, text) => [userPrompt(80, "fix"), said(min, text)];
+const cDoneAgents = makeCase("agents-done");
+const idLeadDone = addAgent(cDoneAgents, "f10 phase 8 lead", leadWaits(70), 70, 1);
+addAgent(cDoneAgents, "FX8C2 server fixes continued", doneSay(60, "I've stopped at a safe point. The report is in phase_8_fix_server.md."), 60, 2);
+addAgent(cDoneAgents, "FX8A2 site Lighthouse fixes", doneSay(20, "Every public route is inside the budget. Nothing of mine is still running."), 20, 2);
+addAgent(cDoneAgents, "FX8A3 site faults continued", doneSay(40, "I've stopped at the cap. Report: phase_8_fix_site.md."), 40, 2);
+addAgent(cDoneAgents, "P8V4 validation walk continued", doneSay(25, "I'm stopping at the call cap. The full report is under P8V4."), 25, 2);
+addAgent(cDoneAgents, "Other worker busy", [userPrompt(10, "go"), toolUse(1, "toolu_busy1", "Read", { file_path: "x" }), userResult(1, "toolu_busy1", "text")], 1, 2);
+{
+  const r = watchSync(cDoneAgents, ["--max-loops", "4"]);
+  check(
+    "a lead whose named agents all finished: STALL waiting at once, naming them",
+    r.out.startsWith(`STALL waiting agent=${idLeadDone}`) && r.out.includes("every agent it names has finished") && r.out.includes("FX8C2") && r.out.includes("P8V4") && oneLine(r.out),
+    r.out,
+  );
+}
+const cOneBusy = makeCase("agents-one-busy");
+addAgent(cOneBusy, "f10 phase 8 lead", leadWaits(30), 30, 1);
+addAgent(cOneBusy, "FX8C2 server fixes continued", doneSay(20, "Done. Report written."), 20, 2);
+addAgent(cOneBusy, "P8V4 validation walk continued", [userPrompt(25, "walk"), toolUse(1, "toolu_b2", "Bash", { command: "node walk.mjs | tail -n 40" }), userResult(1, "toolu_b2", "ok")], 1, 2);
+{
+  const r = watchSync(cOneBusy, ["--max-loops", "4"]);
+  check("a lead with one named agent still working: no STALL", !r.out.startsWith("STALL"), r.out);
+}
+
 // a lead names a stopped keep-alive and the run it really waits on, still going: no STALL
 const cTwo = makeCase("two-tasks");
 addAgent(cTwo, "lead L7 two", [userPrompt(40, "lead"), said(6, "I've stopped keep-alive task bstopd001. The commit still needs bstill001 (the rerun), so I'm waiting on it.")], 6, 1);

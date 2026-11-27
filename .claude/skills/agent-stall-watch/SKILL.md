@@ -64,7 +64,7 @@ check every two minutes.
 |------|------|-------------|
 | `STALL interrupted` | An agent's last line says it was interrupted (a turned-down tool call or an Esc). Reported at once, at any age, with its last call. | Check whether another agent finished its work (the phase review usually says). If not, resume it with SendMessage and the rest of its brief. If so, send it "your work is done, make no tool calls, reply closed", which marks it finished. Then start the watch again. |
 | `STALL open-call` | An agent has had a tool call open over 15 min (the Bash foreground limit is 10, so it is a held permission prompt or a hang), or no reply 15 min after its last tool result. | Read the command it prints. A held prompt cannot be cleared by SendMessage: tell the user which agent and command wait for approval, or stop that agent and redo its step. Then start the watch again. |
-| `STALL waiting` | An idle agent's last words say it waits, and the task it names (`b` plus 8 letters or digits) ended over 3 min ago, or nothing has moved for 30 min. | Find the agent, read the log of the run it waits on (the line gives the output file), and wake it with SendMessage giving the result. Then start the watch again. |
+| `STALL waiting` | An idle agent's last words say it waits, and the task it names (`b` plus 8 letters or digits) ended over 3 min ago, or every agent it names (by the first word of their descriptions, such as `FX8C2`) has finished, or nothing has moved for 30 min. For finished agents, wake the lead with their results: a lead's background agents report to the main session once the lead has nothing running. | Find the agent, read the log of the run it waits on (the line gives the output file), and wake it with SendMessage giving the result. Then start the watch again. |
 | `COST heavy` | An agent that will call again (working, or idle and waiting) sent over 450k tokens of context on its last call. Every later call re-reads all of it. Reported once per agent; it never becomes an IMPASSE. | Tell the agent to hand off at its next commit or phase end: write a handoff file, stop everything it started (servers too), and end. Start a fresh agent from the handoff. Then start the watch again. If agents keep passing 450k, check that `autoCompactWindow` is set (see Cost below). |
 | `COST keepalive` | An agent started a background wait loop with no real run behind it: it tests only a flag file, a timer or nothing (`until [ -f flag ] ... sleep`), or calls itself a keep-alive. It keeps the agent listed as running in the terminal for hours, and its end wakes the agent only to re-read its context. Loops that wait on a real log (`until grep -q ... log`) are left alone. Reported once per task. | Stop the task (`TaskStop <task id>`), and tell the agent never to start keep-alive loops. Then start the watch again. |
 | `DONE` | No open calls, nothing active for 15 min (the main session's own transcript included), and no agent says it waits. | Nothing. Do not start it again. |
@@ -137,9 +137,12 @@ For a lead, add three more:
    test before you report. An agent holding a server never finishes and shows as alive for good.
 5. Ask your subagents to write long reports to a file and return a short summary, because every
    word they return lands in your context.
-6. Never start a keep-alive or sleep-loop task to stay alive. Your own runs and your subagents'
-   results reach you without one. A keep-alive shows you as running in the user's terminal for
-   hours, which reads as a stalled agent, and its end wakes you for nothing.
+6. Never start a keep-alive or sleep-loop task to stay alive. A keep-alive shows you as running in
+   the user's terminal for hours, which reads as a stalled agent, and its end wakes you for nothing.
+7. Start your agents as foreground Agent calls, several in one message so they run at once. Your
+   turn stays open until they all return, and their results come straight to you. Measured
+   2026-11-27: a lead that started background agents and then had nothing of its own running never
+   got their results. They went to the main session, and the lead sat idle for up to 74 minutes.
 
 ## Cost
 
