@@ -248,6 +248,51 @@ const idStaleDone = addAgent(cStale, "fix agent S old", interruptedLines(14_400)
   check("--ignore leaves a handled interrupted agent out", !r2.out.startsWith("STALL") && !r2.out.startsWith("IMPASSE"), r2.out);
 }
 
+// keep-alive loops: the lead's flag-and-timer loop is reported once; a loop on a real log is not;
+// one that ended is not
+{
+  const W = internals.isKeepAlive;
+  const yes = [
+    ['S=/x; end=$((SECONDS+30000)); until [ -f "$S/p7-wake.flag" ] || [ $SECONDS -ge $end ]; do sleep 60; done; echo "keep-alive ended"', "Wait while phase 7 agents run"],
+    ["while true; do sleep 300; done", ""],
+    ["sleep 3600", ""],
+    ["until [ -f /tmp/go ]; do sleep 30; done", "Keep-alive wait while agents run"],
+  ];
+  const no = [
+    ["until grep -q 'f6-ns-run3 exit' 'C:/x/run.log'; do sleep 30; done", "Wait for the rerun"],
+    ["timeout 9000 bash /c/x/run-c.sh; cat /c/x/summary-c.txt", "Rerun integration and full Playwright"],
+    ["until [ -s /c/x/summary.txt ]; do sleep 20; done", "Wait for the summary"],
+    ["pnpm --dir /c/App/CDP/apps/api dev", "Start the dev API"],
+  ];
+  const bad = [...yes.filter(([c, d]) => !W(c, d)).map((x) => "missed: " + x[0]), ...no.filter(([c, d]) => W(c, d)).map((x) => "false: " + x[0])];
+  check("keep-alive rule: flag, timer and bare sleep loops match; waits on a real log or run do not", !bad.length, bad.join(" | "));
+}
+const cKeep = makeCase("keepalive");
+const keepLines = (cmd, desc, id) => [
+  userPrompt(60, "lead phase 7"),
+  toolUse(50, "toolu_ka1", "Bash", { command: cmd, description: desc, run_in_background: true }),
+  userResult(50, "toolu_ka1", `Command running in background with ID: ${id}. Output is being written to: x`),
+  said(2, "The agents are working. I'll check their reports when they come."),
+];
+const idKeep = addAgent(cKeep, "lead L7 keep", keepLines("end=$((SECONDS+30000)); until [ -f /x/p7-wake.flag ] || [ $SECONDS -ge $end ]; do sleep 60; done", "Wait while phase 7 agents run", "bkeepa001"), 2, 1);
+addAgent(cKeep, "lead L8 log wait", keepLines("until grep -q 'run3 exit' /x/run.log; do sleep 30; done", "Wait for the rerun", "blogwt001"), 2, 1);
+addAgent(cKeep, "lead L9 old keep", keepLines("while true; do sleep 300; done", "Keep-alive", "bkeepa002"), 2, 1);
+addTask(cKeep, "bkeepa001", "", 0);
+addTask(cKeep, "blogwt001", "", 0);
+addTask(cKeep, "bkeepa002", "\n[killed]\n", 5);
+{
+  const r = watchSync(cKeep);
+  check(
+    "a lead held up by a flag-and-timer loop: COST keepalive naming the task",
+    r.out.startsWith(`COST keepalive agent=${idKeep}`) && r.out.includes("task bkeepa001") && r.out.includes("TaskStop bkeepa001") && oneLine(r.out),
+    r.out,
+  );
+  const r2 = watchSync(cKeep, ["--max-loops", "4", "--grace-minutes", "0"]);
+  check("after a restart: no second report, the log waiter and the ended loop are not reported", !r2.out.startsWith("COST") && !r2.out.startsWith("STALL") && !r2.out.startsWith("IMPASSE"), r2.out);
+  const t = spawnSync(process.execPath, [...baseArgs(cKeep), "--once"], { encoding: "utf8", timeout: 20_000 });
+  check("the table notes the keep-alive loop under its agent", (t.stdout || "").includes("keep-alive loop still running: task bkeepa001") && !(t.stdout || "").includes("task blogwt001:") , (t.stdout || "").slice(0, 700));
+}
+
 // a lead names a subagent's run that ended; the subagent is working on the result: no STALL
 const cOwner = makeCase("owner");
 addAgent(cOwner, "lead L7", [userPrompt(40, "lead"), said(9, "P7E3 is waiting on its e2e run (task bown00001). The others are still running, and keep-alive task bkeep0001 is still waiting.")], 9, 1);

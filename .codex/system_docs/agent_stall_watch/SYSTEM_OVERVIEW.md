@@ -50,6 +50,14 @@ agent, and it stops by itself (DONE, IMPASSE).
   size and reports `COST heavy` once per agent when one that will call again passes 450k. It never
   escalates to IMPASSE. CDP also sets `autoCompactWindow` to 400000, which a replay of 8,827 real
   calls put at about 43% less usage. A 1-hour subagent cache was measured at only 3% and left off.
+- **Keep-alive loops (2026-11-27).** The user still saw a general-purpose agent in the terminal
+  after the cost fixes. Claude Code listed the phase 7 lead as completed, but it owned a background
+  task `until [ -f flag ] || [ $SECONDS -ge $end ]; do sleep 60; done` started at 08:13Z "while
+  phase 7 agents run". Nothing wrote the flag, so the task held the lead in the terminal for hours.
+  The watch now reads each agent's whole transcript (once, then only what was added) for
+  background runs, and reports `COST keepalive` for a still-running loop that tests only flag
+  files, a timer or nothing. Checked on the real 3.9 MB lead transcript (it names that task) and on
+  all 700 background commands agents ran that day (it flags only that one).
 - **A run named by one agent but owned by another (2026-11-27).** A lead wrote "P7E3 is waiting
   on its e2e run (task b...)" and also named its own keep-alive task, so it read as waiting. When
   P7E3's run ended, the watch flagged the lead, though P7E3 was already working on the result. A

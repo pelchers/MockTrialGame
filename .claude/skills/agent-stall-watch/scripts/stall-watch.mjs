@@ -575,6 +575,80 @@ function listAgents(ctx, cutoff, ignore) {
   return agents;
 }
 
+// ---------------------------------------------------------------------------------------------
+// keep-alive loops
+//
+// Measured 2026-11-27: a lead started `until [ -f flag ] || [ $SECONDS -ge $end ]; do sleep 60;
+// done` "while phase 7 agents run". Nothing ever wrote the flag, so the loop kept the lead listed as
+// running in the user's terminal for hours (read as a stalled agent), and its end would only have
+// woken the lead to re-read its whole context. A loop that waits on a real run's log (grep, tail) is
+// a real wait and is left alone; one that tests only a flag file, a timer or nothing is a keep-alive.
+
+const KEEPALIVE_WORDS = /keep-?alive|stay alive|keep (me|myself|the lead) (alive|running)/i;
+const LOOP_RE = /\b(until|while)\b([\s\S]*?);\s*do\b([\s\S]*?)\bdone\b/;
+const REAL_WAIT_RE = /\b(grep|tail|cat|curl|wc|pnpm|npm|npx|node|vitest|playwright)\b|\btest -s\b|\[\s*-s\b/;
+
+function isKeepAlive(cmd, desc) {
+  const c = String(cmd || "");
+  if (KEEPALIVE_WORDS.test(String(desc || "")) || KEEPALIVE_WORDS.test(c)) return true;
+  const m = c.match(LOOP_RE);
+  if (!m) return /^\s*sleep\s+\d{3,}\s*$/.test(c); // a bare long sleep
+  const [, , cond, body] = m;
+  if (!/\bsleep\b/.test(body)) return false;
+  if (REAL_WAIT_RE.test(cond)) return false;
+  return true; // the loop only tests flag files, a timer, or nothing at all
+}
+
+// Background runs each agent started, from its whole transcript. A keep-alive started hours ago is
+// far behind the 1 MB tail the other checks read, so this scan reads every line once and then only
+// what was added since (kept per file while the watcher runs).
+const bgIndex = new Map();
+function backgroundRuns(file, size) {
+  let ix = bgIndex.get(file);
+  if (!ix || size < ix.offset) {
+    ix = { offset: 0, carry: "", uses: new Map(), runs: new Map() };
+    bgIndex.set(file, ix);
+  }
+  if (size > ix.offset) {
+    let text = "";
+    let fd;
+    try {
+      fd = fs.openSync(file, "r");
+      const buf = Buffer.alloc(size - ix.offset);
+      fs.readSync(fd, buf, 0, buf.length, ix.offset);
+      text = buf.toString("utf8");
+    } catch {
+      return ix.runs;
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+    ix.offset = size;
+    const lines = (ix.carry + text).split("\n");
+    ix.carry = lines.pop() || "";
+    for (const line of lines) {
+      const isUse = line.includes('"run_in_background":true');
+      const isResult = line.includes(BG_ID_TEXT);
+      if (!isUse && !isResult) continue;
+      let o;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      for (const b of o.message?.content || []) {
+        if (b && b.type === "tool_use" && b.input && b.input.run_in_background) {
+          ix.uses.set(b.id, { cmd: String(b.input.command || ""), desc: String(b.input.description || ""), ts: tsOf(o) });
+        }
+        if (b && b.type === "tool_result" && ix.uses.has(b.tool_use_id)) {
+          const m = JSON.stringify(b.content || "").match(/Command running in background with ID: (b[0-9a-z]{8})/);
+          if (m) ix.runs.set(m[1], ix.uses.get(b.tool_use_id));
+        }
+      }
+    }
+  }
+  return ix.runs;
+}
+
 function newestActivity(ctx, agents) {
   const sources = [];
   for (const a of agents) sources.push({ path: a.file, mtimeMs: a.mtimeMs, kind: "transcript" });
@@ -709,7 +783,24 @@ function evaluate(ctx, o, now, watchStart, state) {
           .filter((a) => a.ctx >= o.heavyK * 1000 && a.state !== "interrupted" && (a.state !== "idle" || a.waiting))
           .sort((x, y) => y.ctx - x.ctx)
       : [];
-  return { now, cutoff, agents, activity, mainMs, quietMs, doneQuietMs, stalls, busy, waiters, heavies };
+  // Keep-alive loops still running, in any agent that is not stopped for good.
+  const keepalives = [];
+  for (const a of agents) {
+    if (a.state === "interrupted") continue;
+    let size = 0;
+    try {
+      size = fs.statSync(a.file).size;
+    } catch {
+      continue;
+    }
+    for (const [taskId, run] of backgroundRuns(a.file, size)) {
+      if (!isKeepAlive(run.cmd, run.desc)) continue;
+      const ts = taskState(ctx, taskId, now);
+      if (!ts.exists || ts.ended) continue;
+      keepalives.push({ agent: a, taskId, run });
+    }
+  }
+  return { now, cutoff, agents, activity, mainMs, quietMs, doneQuietMs, stalls, busy, waiters, heavies, keepalives };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,6 +860,16 @@ function decide(ev, o, run) {
   }
   // A heavy context is reported once per agent and never becomes an IMPASSE: the fix (a handoff
   // at the agent's next commit) can take an hour, and nothing is stuck meanwhile.
+  // A keep-alive loop: reported once per task, like COST heavy, since nothing is stuck.
+  const ka = (ev.keepalives || []).find((k) => !reported[`keepalive:${k.taskId}`]);
+  if (ka) {
+    const since = Number.isFinite(ka.run.ts) ? ` since ${hhmm(ka.run.ts)}` : "";
+    return {
+      word: "COST",
+      key: `keepalive:${ka.taskId}`,
+      line: `COST keepalive agent=${ka.agent.id} ${quote(ka.agent.desc, 80)}: task ${ka.taskId} has run${since} as a wait loop with no real run behind it (${quote(ka.run.desc || "no description", 60)}): ${quote(ka.run.cmd, 160)}. It keeps the agent listed as running in the terminal, and its end wakes the agent only to re-read its context. Stop it (TaskStop ${ka.taskId}) and tell the agent never to start keep-alive loops. Reported once for this task.`,
+    };
+  }
   const heavy = (ev.heavies || []).find((a) => !reported[`heavy:${a.id}`]);
   if (heavy) {
     const k = Math.round(heavy.ctx / 1000);
@@ -852,6 +953,7 @@ function printOnce(ctx, o, ev, verdict, state) {
     if (a.state === "open-call" && a.call) n.push(`call: ${quote(callText(a.call), 120)}`);
     if (a.waiting) n.push(`says: ${quote(a.quote, 140)}`);
     for (const t of a.tasks || []) if (a.waiting) n.push(`task ${t.id}: ${t.text}`);
+    for (const k of ev.keepalives || []) if (k.agent === a) n.push(`keep-alive loop still running: task ${k.taskId}: ${quote(k.run.cmd, 110)}`);
     if (n.length) notes.set(a.id, n);
   }
   if (rows.length === 1) lines.push("(no agents changed in the window)");
@@ -1115,7 +1217,7 @@ async function main() {
 }
 
 // for the tests
-export const internals = { hasWaitingWords, USER_RE, osa, autonomousLike, summarize, looksLikeNotification };
+export const internals = { hasWaitingWords, USER_RE, osa, autonomousLike, summarize, looksLikeNotification, isKeepAlive };
 
 const norm = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
 const isMain = process.argv[1] && norm(path.resolve(process.argv[1])) === norm(SCRIPT_PATH);

@@ -55,6 +55,11 @@ agent from the handoff. Start the watch again: the same agent is not reported tw
 agents pass the limit, check that `autoCompactWindow` is set in `.claude/settings.json` (CDP uses
 400000) and that the session was started after it was set.
 
+**COST keepalive.** An agent is held up by a background loop that only sleeps: it waits on a flag
+file nobody writes, on a timer, or on nothing. The user sees the agent as running, and reads it as
+stalled. Stop the task with `TaskStop <task id>` (the line names it), and tell the agent never to
+start one again. A loop that waits on a real run's log is a real wait and is not reported.
+
 **DONE.** Nothing to do. Do not start it again.
 
 **IMPASSE.** Do not start it again. Tell the user in plain words what is stuck, on whom, and since
