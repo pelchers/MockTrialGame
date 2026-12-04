@@ -95,6 +95,15 @@
             "description": "chat-history: keep .chat-history/sessions/ in step with user-messages.md (runs split-sessions.mjs only when the history changed)"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -137,6 +146,16 @@
             "description": "chat-history: keep .chat-history/sessions/ in step with user-messages.md (runs split-sessions.mjs only when the history changed)"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
+          }
+        ],
+        "matcher": "^(Bash|PowerShell|Edit|Write|NotebookEdit)$"
       }
     ],
     "SessionEnd": [
@@ -146,6 +165,15 @@
             "type": "command",
             "command": "bash .claude/hooks/scripts/session-winddown.sh",
             "description": "Auto safety-net: snapshot this repo's lane + report stranded component changes"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 3
           }
         ]
       }
@@ -159,6 +187,15 @@
             "description": "chat-history: keep .chat-history/sessions/ in step with user-messages.md (runs split-sessions.mjs only when the history changed)"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -169,6 +206,37 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/scripts/agent-stall-watch-detect.sh\"",
             "timeout": 5,
             "description": "agent-stall-watch: on a long autonomous session request, tell the main session to start the stall watch (silent when one is running; never blocks)"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.agent-workboard-hook=!unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; exec python -B scripts/agent-workboard/board.py hook\" agent-workboard-hook claude",
+            "timeout": 15
           }
         ]
       }

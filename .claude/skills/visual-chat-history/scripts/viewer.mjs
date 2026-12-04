@@ -95,11 +95,11 @@ async function loadParser(root) {
 
 // ---------------------------------------------------------------- data
 
-function listSources(cfg) {
+function listSources(cfg, parser) {
   if (cfg.only) {
     return cfg.only.filter((p) => fs.existsSync(p)).map((p) => ({ path: p, name: path.relative(cfg.chatDir, p).split(path.sep).join('/') || path.basename(p), kind: 'history', device: null }));
   }
-  const out = [];
+  const out = parser.workboardSources ? parser.workboardSources(cfg.chatDir) : [];
   if (!fs.existsSync(cfg.chatDir)) return out;
   const names = fs.readdirSync(cfg.chatDir).filter((n) => SOURCE_RE.test(n)).sort((a, b) => rankName(a) - rankName(b) || (a < b ? -1 : 1));
   for (const n of names) {
@@ -126,10 +126,10 @@ function rankName(n) {
 
 function sigOf(cfg) {
   const parts = [];
-  for (const dir of [cfg.chatDir, path.join(cfg.chatDir, 'sessions')]) {
-    if (!fs.existsSync(dir)) { parts.push(`${dir}:none`); continue; }
+  for (const dir of [cfg.chatDir, path.join(cfg.chatDir, 'sessions'), path.join(cfg.chatDir, 'workboard')]) {
+    if (!fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) { parts.push(`${dir}:none`); continue; }
     for (const n of fs.readdirSync(dir).sort()) {
-      if (!SOURCE_RE.test(n) && !(dir.endsWith('sessions') && n.endsWith('.md'))) continue;
+      if (!SOURCE_RE.test(n) && !(dir.endsWith('sessions') && n.endsWith('.md')) && !(dir.endsWith('workboard') && /^[a-f0-9]{64}\.md$/.test(n))) continue;
       try { const st = fs.statSync(path.join(dir, n)); parts.push(`${n}:${st.size}:${st.mtimeMs}`); } catch { /* gone */ }
     }
   }
@@ -138,7 +138,7 @@ function sigOf(cfg) {
 }
 
 function buildData(P, cfg) {
-  const sources = listSources(cfg);
+  const sources = listSources(cfg, P);
   const byKey = new Map();
   const entries = [];
   const warnings = [];
@@ -292,7 +292,7 @@ async function serve(cfg) {
         // only files the viewer itself lists as sources can be read (no paths, no traversal)
         let name = '';
         try { name = decodeURIComponent(p.slice(5)); } catch { /* bad escape: 404 below */ }
-        const known = listSources(cfg).find((s) => s.name === name);
+        const known = listSources(cfg, P).find((s) => s.name === name);
         if (!known) return send(res, 404, 'text/plain; charset=utf-8', 'Not found');
         return send(res, 200, 'text/plain; charset=utf-8', fs.readFileSync(known.path));
       }
@@ -323,8 +323,8 @@ async function serve(cfg) {
   const soon = () => { clearTimeout(timer); timer = setTimeout(rebuild, 200); };
   const watchers = [];
   const attach = () => {
-    for (const dir of [cfg.chatDir, path.join(cfg.chatDir, 'sessions')]) {
-      if (watchers.some((w) => w.dir === dir) || !fs.existsSync(dir)) continue;
+    for (const dir of [cfg.chatDir, path.join(cfg.chatDir, 'sessions'), path.join(cfg.chatDir, 'workboard')]) {
+      if (watchers.some((w) => w.dir === dir) || !fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) continue;
       try { const w = fs.watch(dir, soon); w.on('error', () => {}); watchers.push({ dir, w }); } catch { /* polling covers it */ }
     }
   };

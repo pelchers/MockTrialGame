@@ -160,6 +160,25 @@ system_docs/
 │       Output:
 │         .docs/planning/<f#-feature>@<ver>/   (project-local — component syncs, folders do not)
 │
+├── agent_workboard/                  Live local task board shared by Claude and Codex sessions in one checkout
+│   ├── README.md
+│   ├── USAGE_GUIDE.md
+│   ├── ARCHITECTURE.md
+│   └── SYSTEM_OVERVIEW.md
+│       Agents:
+│         .claude/agents/workboard-reviewer.md   (read only; Codex twin .codex/agents/workboard-reviewer.toml)
+│       Skills:
+│         .claude/skills/agent-workboard/   (Codex: .codex/skills/ and .agents/skills/)
+│       Command:
+│         .claude/commands/workboard.md
+│       Code:
+│         scripts/agent-workboard/   (board.py service + hook entry, store.py, reviews.py, web/; manifest.json lists the synced files)
+│       Hooks:
+│         .claude/settings.json   (SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd, SubagentStart, SubagentStop)
+│       Output:
+│         %LOCALAPPDATA%/AgentWorkboard/<clone hash>/board.sqlite3   (per PC; never synced)
+│         .adr/workboard/ and .chat-history/workboard/   (per repo)
+│
 └── deprecated/                        ← Superseded Systems
     ├── DEPRECATED.md
     └── frontend_planning/             (replaced by general_frontend/)

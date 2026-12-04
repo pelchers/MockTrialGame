@@ -289,11 +289,21 @@ function makeSession(id, date, machine, entries) {
 // The file the sessions folder is built from: user-messages.md, else user-messages.log,
 // else the union of the user-messages.<device>.md segments (device-branched repos).
 export function primarySources(chatDir, base = 'user-messages') {
+  const journal = workboardSources(chatDir);
   for (const ext of ['.md', '.log']) {
     const p = path.join(chatDir, base + ext);
-    if (fs.existsSync(p)) return [{ path: p, name: base + ext, kind: 'history', device: null }];
+    if (fs.existsSync(p)) return [{ path: p, name: base + ext, kind: 'history', device: null }, ...journal];
   }
-  return segmentSources(chatDir, base);
+  return [...segmentSources(chatDir, base), ...journal];
+}
+
+export function workboardSources(chatDir) {
+  const folder = path.join(chatDir, 'workboard');
+  if (!fs.existsSync(folder) || !fs.lstatSync(folder).isDirectory()) return [];
+  return fs.readdirSync(folder, { withFileTypes: true })
+    .filter(entry => entry.isFile() && /^[a-f0-9]{64}\.md$/.test(entry.name))
+    .map(entry => entry.name).sort()
+    .map(name => ({ path: path.join(folder, name), name: 'workboard/' + name, kind: 'workboard', device: null }));
 }
 
 export function segmentSources(chatDir, base = 'user-messages') {
@@ -310,6 +320,7 @@ export function loadEntries(sources) {
   const seen = new Set();
   let eol = '\n';
   const rejected = [];
+  const deduplicateHistory = sources.filter(s => s.kind !== 'workboard').length > 1;
   sources.forEach((src, rank) => {
     const text = fs.readFileSync(src.path, 'utf8');
     const res = parseHistoryText(text, { file: src.name, device: src.device });
@@ -317,7 +328,7 @@ export function loadEntries(sources) {
     for (const r of res.rejected) rejected.push(`${src.name}:${r}`);
     for (const e of res.entries) {
       e.rank = rank;
-      if (sources.length > 1) {
+      if (deduplicateHistory || src.kind === 'workboard') {
         if (seen.has(e.key)) continue;
         seen.add(e.key);
       }

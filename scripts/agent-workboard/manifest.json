@@ -1,0 +1,43 @@
+{
+  "files": [
+    "scripts/agent-workboard/manifest.json",
+    "scripts/agent-workboard/install.py",
+    "scripts/agent-workboard/HOOKS.md",
+    "scripts/agent-workboard/README.md",
+    "scripts/agent-workboard/PROVIDERS.md",
+    "scripts/agent-workboard/ARCHITECTURE.md",
+    "scripts/agent-workboard/board.py",
+    "scripts/agent-workboard/store.py",
+    "scripts/agent-workboard/steering.py",
+    "scripts/agent-workboard/activity.py",
+    "scripts/agent-workboard/card_details.py",
+    "scripts/agent-workboard/hook_status.py",
+    "scripts/agent-workboard/ingest.py",
+    "scripts/agent-workboard/references.py",
+    "scripts/agent-workboard/reviews.py",
+    "scripts/agent-workboard/check_drivers.py",
+    "scripts/agent-workboard/web/index.html",
+    "scripts/agent-workboard/web/board.css",
+    "scripts/agent-workboard/web/board.js",
+    ".claude/skills/agent-workboard/SKILL.md",
+    ".claude/commands/workboard.md",
+    ".claude/agents/workboard-reviewer.md",
+    ".claude/docs/agent-workboard.md",
+    ".claude/system_docs/agent_workboard/README.md",
+    ".claude/system_docs/agent_workboard/USAGE_GUIDE.md",
+    ".claude/system_docs/agent_workboard/ARCHITECTURE.md",
+    ".claude/system_docs/agent_workboard/SYSTEM_OVERVIEW.md",
+    ".codex/agents/workboard-reviewer.toml",
+    ".codex/docs/agent-workboard.md",
+    ".codex/system_docs/agent_workboard/README.md",
+    ".codex/system_docs/agent_workboard/USAGE_GUIDE.md",
+    ".codex/system_docs/agent_workboard/ARCHITECTURE.md",
+    ".codex/system_docs/agent_workboard/SYSTEM_OVERVIEW.md",
+    ".codex/skills/agent-workboard/SKILL.md",
+    ".agents/skills/agent-workboard/SKILL.md"
+  ],
+  "registrations": {
+    "claude": ".claude/settings.json",
+    "codex": ".codex/hooks.json"
+  }
+}

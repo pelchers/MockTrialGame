@@ -24,7 +24,7 @@ payload=""
 case "$payload" in
   *'"tool_name"'*)
     case "$payload" in
-      *user-messages*) : ;;
+      *user-messages*|*chat-history/workboard/*) : ;;
       *) exit 0 ;;
     esac
     ;;
@@ -50,6 +50,11 @@ for f in "$CH"/user-messages*.md "$CH"/user-messages*.log; do
   st="$(stat -c '%s:%Y' "$f" 2>/dev/null || stat -f '%z:%m' "$f" 2>/dev/null || echo '?')"
   sig="$sig|${f##*/}:$st"
 done
+# Each board conversation is atomically replaced. One directory timestamp covers the journal.
+if [ -d "$CH/workboard" ]; then
+  st="$(stat -c '%y' "$CH/workboard" 2>/dev/null || stat -f '%m:%c' "$CH/workboard" 2>/dev/null || echo '?')"
+  sig="$sig|workboard:$st"
+fi
 [ -n "$sig" ] || exit 0
 
 # Stamp lives in the git dir (never committed). Keyed by the repo path so several projects that
