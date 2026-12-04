@@ -1650,7 +1650,11 @@ function actionFields(kind, card, stage) {
     field.spellcheck = false;
     if (card.owner)
       byId('action-fields').append(
-        element('p', 'muted', 'Claimed by ' + card.owner + '. New paths must not overlap another claimed card.'),
+        element(
+          'p',
+          'muted',
+          'Claimed by ' + card.owner + '. New paths must not overlap another claimed card.',
+        ),
       );
     return;
   }
