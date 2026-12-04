@@ -83,7 +83,10 @@ python -B scripts/agent-workboard/board.py claim CARD --owner PROVIDER:SESSION
 python -B scripts/agent-workboard/board.py checkpoint CARD --owner PROVIDER:SESSION --note "What passed, where to find evidence, and the next open step"
 python -B scripts/agent-workboard/board.py release CARD --owner PROVIDER:SESSION
 python -B scripts/agent-workboard/board.py next CARD1,CARD2,CARD3 --owner PROVIDER:SESSION
+python -B scripts/agent-workboard/board.py paths CARD --owner PROVIDER:SESSION --path apps/web/src/one --path apps/web/src/two
 ```
+
+A claim fails with "Another assignment owns overlapping files" when a claimed card already owns one of the paths or a folder above them. To free it, narrow the wider card: open it and choose **Edit owned paths**, or have its owner run `paths`. The board accepts the new list only if it overlaps no other claimed card. The owner and the board operator can change a card's paths; another session cannot.
 
 Give `next` only the approved alternatives for that agent. It tries available cards in order, skips conflicting claims, and returns promptly if none is available. For recovery, open the card, inspect the saved checkpoint and file evidence, then release or reassign using the board. A quiet terminal keeps its claim. A restart marks an interrupted provider review on its card and lets the queue continue.
 

@@ -1300,6 +1300,8 @@ function renderDetail(card, tasks) {
     actions.append(control);
   }
   add('attribution', 'Edit attribution');
+  if (card.id.startsWith('task-') && !card.archived && card.stage !== 'Checking')
+    add('paths', 'Edit owned paths');
   if (snapshot.adr_catalog?.length && card.id.startsWith('task-') && card.stage !== 'Checking')
     add('link-phase', card.adr_scope?.parent_id ? 'Change phase link' : 'Link to phase');
   if (itemSessions.has(card.id))
@@ -1642,6 +1644,16 @@ function actionFields(kind, card, stage) {
     }
     return;
   }
+  if (kind === 'paths') {
+    const field = inputField('scopes', 'Owned paths · one per line', 'textarea');
+    field.value = (card.scopes || []).join('\n');
+    field.spellcheck = false;
+    if (card.owner)
+      byId('action-fields').append(
+        element('p', 'muted', 'Claimed by ' + card.owner + '. New paths must not overlap another claimed card.'),
+      );
+    return;
+  }
   if (kind === 'create' || kind === 'attribution') {
     const kindField = inputField('author_kind', 'Author type', 'select');
     for (const name of ['Human', 'Agent', 'Unknown']) kindField.add(new Option(name, name));
@@ -1766,6 +1778,7 @@ function openAction(kind, card, opener, stage) {
     release: ['Release card', 'Release claim'],
     archive: card?.archived ? ['Unarchive card', 'Unarchive'] : ['Archive card', 'Archive card'],
     attribution: ['Edit attribution', 'Save attribution'],
+    paths: ['Edit owned paths', 'Save paths'],
     person: ['Owner directory', 'Save person'],
     complete: ['Mark complete', 'Mark complete'],
     'completion-date': ['Edit completion date', 'Save date'],
@@ -1856,6 +1869,8 @@ function payloadFor(context, form) {
       return body;
     case 'attribution':
       return { ...body, ...people };
+    case 'paths':
+      return { ...body, scopes: lines('scopes') };
     case 'adr':
       return { ...body, planner: value('planner') };
     case 'complete':

@@ -556,10 +556,11 @@ def start(root, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',default='.')
-    parser.add_argument('action',choices=['start','serve','status','url','pair','ingest','stop','hook','hook-status','claim','next','checkpoint','release','card','create'])
+    parser.add_argument('action',choices=['start','serve','status','url','pair','ingest','stop','hook','hook-status','claim','next','checkpoint','release','card','create','paths'])
     parser.add_argument('argument',nargs='?')
     parser.add_argument('--owner')
     parser.add_argument('--note')
+    parser.add_argument('--path',action='append',help='With paths: one owned path, repeatable; none clears them.')
     args = parser.parse_args()
     if args.action == 'hook' and os.environ.get('AGENT_WORKBOARD_REVIEW'):
         return
@@ -656,6 +657,10 @@ def main():
             from urllib.parse import quote
             card = request(url+'/api/card?id='+quote(args.argument or ''))
             print(json.dumps(request(url+'/api/'+args.action,{'id':card['id'],'version':card['version'],'owner':args.owner or '','checkout':str(root),'note':args.note,'delivery':'cli'},token)))
+        elif args.action=='paths':
+            from urllib.parse import quote
+            card = request(url+'/api/card?id='+quote(args.argument or ''))
+            print(json.dumps(request(url+'/api/paths',{'id':card['id'],'version':card['version'],'owner':args.owner or '','scopes':args.path or []},token)))
         elif args.action=='create':
             print(json.dumps(request(url+'/api/create',{**json.loads(sys.stdin.buffer.read().decode('utf-8-sig')),'checkout':str(root)},token)))
         else:

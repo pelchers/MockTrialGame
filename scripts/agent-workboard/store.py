@@ -597,6 +597,22 @@ class Board:
                 db.execute('UPDATE cards SET version=version+1 WHERE id=?',(key,))
                 self.bump(db)
                 return {'id':key}
+            if action=='paths':
+                # Narrow or change a task card's owned paths, for example when a running agent's
+                # scope turns out to cover another agent's folders. The owner (CLI) or the operator
+                # (board, no owner field) may change it; a claimed card must not overlap other claims.
+                if not key.startswith('task-') or row['archived'] or row['stage']=='Checking':
+                    raise Conflict('Owned paths can change only on an open task card that is not in review.')
+                if row['owner'] and 'owner' in data and data['owner']!=row['owner']:
+                    raise Conflict('Only the card owner or the board operator can change its paths.')
+                paths = safe_scopes(data.get('scopes') or [])
+                if row['owner']:
+                    for other in db.execute("SELECT scopes FROM cards WHERE owner<>'' AND owner<>? AND id<>? AND archived=0",(row['owner'],key)):
+                        if intersects(paths,json.loads(other['scopes'])):
+                            raise Conflict('Another assignment owns overlapping files.')
+                db.execute('UPDATE cards SET scopes=?,version=version+1,updated=? WHERE id=?',(json.dumps(paths),now,key))
+                self.bump(db)
+                return {'id':key,'scopes':paths}
             if action=='completion-date':
                 if row['stage']!='Passed' or not data.get('date'):
                     raise ValueError('Choose the recorded completion date for a completed card.')
