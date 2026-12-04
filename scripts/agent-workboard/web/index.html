@@ -1,100 +1,192 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="referrer" content="no-referrer">
-  <title>Agent Workboard</title>
-  <link rel="stylesheet" href="./board.css">
-  <script src="./board.js" defer></script>
-</head>
-<body>
-  <a class="skip" href="#workspace">Skip to workspace</a>
-  <header class="masthead">
-    <div class="brand"><span class="board-mark" aria-hidden="true"><i></i><i></i><i></i></span>Agent Workboard</div>
-    <button type="button" class="connection-button" id="connection-button" aria-haspopup="dialog" title="Connection settings">
-      <span class="signal" id="signal" aria-hidden="true"></span><span id="sync-label" role="status">Connecting</span><span aria-hidden="true">⌄</span>
-    </button>
-  </header>
-  <nav class="views" aria-label="Workspace views">
-    <button type="button" data-view="board" aria-current="page">Board <span id="board-count" class="count">-</span></button>
-    <button type="button" data-view="sessions">Sessions <span id="session-count" class="count">-</span></button>
-    <button type="button" data-view="settings">Board settings</button>
-  </nav>
-  <main id="workspace" tabindex="-1">
-    <div id="connection-warning" class="notice" hidden>
-      <span id="warning-text"></span>
-      <button type="button" id="connection-help">Connection settings</button>
-    </div>
-    <div class="page-head">
-      <div>
-        <div id="repo" class="repo-name">Repository workspace</div>
-        <h1 id="view-title">Work queue</h1>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Agent Workboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23d3cffc'/%3E%3Cpath stroke='%2330275f' stroke-width='4' d='M9 7v11m7-11v18m7-18v7'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./board.css" />
+    <script src="./board.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to workspace</a>
+    <header class="masthead">
+      <div class="brand">
+        <span class="board-mark" aria-hidden="true"><i></i><i></i><i></i></span>Agent Workboard
       </div>
-      <button type="button" class="primary" id="new-card" disabled><span aria-hidden="true">＋</span> New card</button>
-    </div>
-    <form class="toolbar" id="filters" role="search" aria-label="Filter cards">
-      <label class="search-box"><span class="magnifier" aria-hidden="true"></span>
-        <span class="sr-only" id="search-label">Search board cards</span>
-        <input type="search" id="search" placeholder="Search board cards" autocomplete="off">
-      </label>
-      <label class="filter-label"><span>Feature</span> <select id="feature"><option value="">All features</option></select></label>
-      <label class="filter-label"><span>Owner</span> <select id="owner"><option value="">All owners</option></select></label>
-      <button type="button" id="clear-filters" class="quiet" hidden>Clear filters</button>
-    </form>
-    <div class="view-tools"><p id="view-summary" class="view-summary" role="status">Loading board...</p>
-      <label class="stage-jump" hidden id="stage-jump">Jump to stage <select id="jump-select"></select></label>
-    </div>
-    <div id="board" class="lanes" aria-label="Work stages"></div>
-    <section id="archive" aria-label="Archived cards" hidden></section>
-    <section id="sessions" aria-label="Agent sessions and review providers" hidden></section>
-    <section id="settings" aria-label="Board settings" hidden></section>
-    <footer><span id="revision"></span><span id="mode">Board service</span></footer>
-  </main>
-  <noscript><p class="notice">Enable JavaScript to connect to the board service.</p></noscript>
-  <div id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div id="toast" class="toast" hidden></div>
+      <button
+        type="button"
+        class="connection-button"
+        id="connection-button"
+        aria-haspopup="dialog"
+        title="Connection settings"
+      >
+        <span class="signal" id="signal" aria-hidden="true"></span
+        ><span id="sync-label" role="status">Connecting</span><span aria-hidden="true">⌄</span>
+      </button>
+    </header>
+    <nav class="views" aria-label="Workspace views">
+      <button type="button" data-view="board" aria-current="page">
+        Board <span id="board-count" class="count">-</span>
+      </button>
+      <button type="button" data-view="sessions">
+        Sessions <span id="session-count" class="count">-</span>
+      </button>
+      <button type="button" data-view="settings">Board settings</button>
+    </nav>
+    <main id="workspace" tabindex="-1">
+      <div id="connection-warning" class="notice" hidden>
+        <span id="warning-text"></span>
+        <button type="button" id="connection-help">Connection settings</button>
+      </div>
+      <div class="page-head">
+        <div>
+          <div id="repo" class="repo-name">Repository workspace</div>
+          <h1 id="view-title">Work queue</h1>
+        </div>
+        <button type="button" class="primary" id="new-card" disabled>
+          <span aria-hidden="true">＋</span> New card
+        </button>
+      </div>
+      <form class="toolbar" id="filters" role="search" aria-label="Filter cards">
+        <label class="search-box"
+          ><span class="magnifier" aria-hidden="true"></span>
+          <span class="sr-only" id="search-label">Search board cards</span>
+          <input type="search" id="search" placeholder="Search board cards" autocomplete="off" />
+        </label>
+        <label class="filter-label"
+          ><span>Feature</span>
+          <select id="feature">
+            <option value="">All features</option>
+          </select></label
+        >
+        <label class="filter-label"
+          ><span>Owner</span>
+          <select id="owner">
+            <option value="">All owners</option>
+          </select></label
+        >
+        <button type="button" id="clear-filters" class="quiet" hidden>Clear filters</button>
+      </form>
+      <div class="view-tools">
+        <p id="view-summary" class="view-summary" role="status">Loading board...</p>
+        <label class="stage-jump" id="stage-jump"
+          >Jump to stage
+          <select id="jump-select"></select
+        ></label>
+      </div>
+      <div id="board" class="lanes" aria-label="Work stages"></div>
+      <section id="archive" aria-label="Archived cards" hidden></section>
+      <section id="sessions" aria-label="Agent sessions and review providers" hidden></section>
+      <section id="settings" aria-label="Board settings" hidden></section>
+      <footer><span id="revision"></span><span id="mode">Board service · same origin</span></footer>
+    </main>
+    <noscript><p class="notice">Enable JavaScript to connect to the board service.</p></noscript>
+    <div
+      id="announcement"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+    <div id="toast" class="toast" hidden></div>
 
-  <dialog id="detail-dialog" class="drawer" aria-labelledby="detail-title">
-    <header class="dialog-bar"><span>Card details</span><button type="button" class="close" aria-label="Close card details" data-close>×</button></header>
-    <div id="detail-scroll" class="drawer-scroll">
-      <div class="drawer-head"><p id="detail-id" class="identifier"></p><h2 id="detail-title" tabindex="-1">Card details</h2></div>
-      <div id="detail-body"></div>
-    </div>
-    <div class="drawer-actions" id="detail-actions"></div>
-  </dialog>
+    <dialog id="detail-dialog" class="drawer" aria-labelledby="detail-title">
+      <header class="dialog-bar">
+        <span>Card details</span
+        ><button type="button" class="close" aria-label="Close card details" data-close>×</button>
+      </header>
+      <div id="detail-scroll" class="drawer-scroll">
+        <div class="drawer-head">
+          <p id="detail-id" class="identifier"></p>
+          <h2 id="detail-title" tabindex="-1">Card details</h2>
+        </div>
+        <div id="detail-body"></div>
+      </div>
+      <div class="drawer-actions" id="detail-actions"></div>
+    </dialog>
 
-  <dialog id="action-dialog" class="modal" aria-labelledby="action-title">
-    <form id="action-form">
-      <header class="dialog-bar"><span id="action-context">Work queue</span><button type="button" class="close" aria-label="Close action" data-close>×</button></header>
+    <dialog id="action-dialog" class="modal" aria-labelledby="action-title">
+      <form id="action-form">
+        <header class="dialog-bar">
+          <span id="action-context">Work queue</span
+          ><button type="button" class="close" aria-label="Close action" data-close>×</button>
+        </header>
+        <div class="modal-body">
+          <h2 id="action-title"></h2>
+          <fieldset id="scope-fields" class="fields" aria-label="ADR scope" hidden>
+            <label
+              >Card scope
+              <select id="scope-mode">
+                <option value="standalone">Standalone task</option>
+                <option value="phase">Single phase</option>
+                <option value="bundle">Phase bundle</option>
+                <option value="session">Whole session</option>
+              </select>
+            </label>
+            <label
+              ><span id="session-prompt">ADR session</span
+              ><select id="scope-session"></select
+            ></label>
+            <div id="scope-options" class="fields"></div>
+            <p id="scope-status" class="meta" role="status" hidden></p>
+          </fieldset>
+          <fieldset id="action-fields" class="fields" aria-label="Card fields"></fieldset>
+          <p id="action-error" class="form-error" role="alert" hidden></p>
+        </div>
+        <div class="form-actions">
+          <button type="button" data-close>Cancel</button
+          ><button type="submit" id="action-submit" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="connection-dialog" class="modal" aria-labelledby="connection-title">
+      <header class="dialog-bar">
+        <span>Local service</span
+        ><button type="button" class="close" aria-label="Close connection settings" data-close>
+          ×
+        </button>
+      </header>
       <div class="modal-body">
-        <h2 id="action-title"></h2>
-        <div id="action-fields" class="fields"></div>
-        <p id="action-error" class="form-error" role="alert" hidden></p>
+        <h2 id="connection-title" tabindex="-1">Connection settings</h2>
+        <p id="connection-state"></p>
+        <button type="button" id="retry">Reconnect</button>
+        <section class="connection-section">
+          <h3>VS Code Live Server</h3>
+          <p>
+            Enter the loopback address and port printed by the board service. Connect adds
+            <code>?api=</code> to this page's address. Both the page and the service must use
+            loopback.
+          </p>
+          <p>
+            Run <code>python -B scripts/agent-workboard/board.py pair ORIGIN</code> with the page
+            origin shown below. Open the printed link. A paired origin can read and change this
+            board.
+          </p>
+          <p>Page origin <code id="page-origin"></code></p>
+          <form id="origin-form" class="fields">
+            <label
+              >Board service origin<input
+                id="api-origin"
+                type="url"
+                required
+                spellcheck="false"
+                placeholder="http://127.0.0.1:PORT"
+            /></label>
+            <div class="button-row">
+              <button type="submit">Connect</button
+              ><button type="button" id="same-origin" hidden>Use page origin</button>
+            </div>
+            <p id="origin-error" class="form-error" role="alert" hidden></p>
+          </form>
+        </section>
       </div>
-      <div class="form-actions"><button type="button" data-close>Cancel</button><button type="submit" id="action-submit" class="primary">Save</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="connection-dialog" class="modal" aria-labelledby="connection-title">
-    <header class="dialog-bar"><span>Local service</span><button type="button" class="close" aria-label="Close connection settings" data-close>×</button></header>
-    <div class="modal-body">
-      <h2 id="connection-title" tabindex="-1">Connection settings</h2>
-      <p id="connection-state"></p>
-      <button type="button" id="retry">Reconnect</button>
-      <section class="connection-section">
-        <h3>VS Code Live Server</h3>
-        <p>Enter the loopback address and port printed by the board service. Connect adds <code>?api=</code> to this page's address. Both the page and the service must use loopback.</p>
-        <p>Run <code>python -B scripts/agent-workboard/board.py pair ORIGIN</code> with the page origin shown below. Open the printed link. A paired origin can read and change this board.</p>
-        <p>Page origin <code id="page-origin"></code></p>
-        <form id="origin-form" class="fields">
-          <label>Board service origin<input id="api-origin" type="url" required spellcheck="false" placeholder="http://127.0.0.1:PORT"></label>
-          <div class="button-row"><button type="submit">Connect</button><button type="button" id="same-origin" hidden>Use page origin</button></div>
-          <p id="origin-error" class="form-error" role="alert" hidden></p>
-        </form>
-      </section>
-    </div>
-  </dialog>
-</body>
+    </dialog>
+  </body>
 </html>

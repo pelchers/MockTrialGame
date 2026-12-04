@@ -18,6 +18,31 @@ CREATE TABLE IF NOT EXISTS card_info(id TEXT PRIMARY KEY, author_name TEXT,autho
 def directory(db):
     return [dict(row) for row in db.execute('SELECT name,active FROM people ORDER BY name COLLATE NOCASE')]
 
+def review_evidence(record):
+    """Project old host-formatted criterion citations without editing the saved review."""
+    metrics = []
+    affected = 0
+    for metric in record.get('metrics') or []:
+        if (isinstance(metric, dict) and metric.get('status') in ('passed', 'failed')
+                and isinstance(metric.get('evidence'), str)
+                and re.match(r'^Card criteria:[1-9][0-9]* — ', metric['evidence'])):
+            metric = {**metric, 'recorded_status': metric['status'], 'recorded_evidence': metric['evidence'],
+                      'recorded_actual': metric.get('actual', ''), 'status': 'not_run', 'evidence': '',
+                      'actual': 'Only the card criterion was cited.'}
+            affected += 1
+        metrics.append(metric)
+    if not affected:
+        return record
+    state = record['state']
+    if state in ('passed', 'changes_requested'):
+        statuses = {metric.get('status') for metric in metrics if isinstance(metric, dict)}
+        state = ('changes_requested' if 'failed' in statuses else
+                 'blocked' if 'blocked' in statuses else 'incomplete')
+    count = '1 metric cited' if affected == 1 else f'{affected} metrics cited'
+    return {**record, 'state': state, 'recorded_state': record['state'], 'metrics': metrics,
+            'recorded_summary': record.get('summary', ''),
+            'summary': f'{count} only the card criteria. Those metrics need supporting evidence.'}
+
 def person_name(name):
     if not isinstance(name,str) or not 1<=len(name.strip())<=100 or not name.isprintable():
         raise ValueError('Enter a display name of 1 to 100 printable characters.')

@@ -37,7 +37,7 @@ The default Windows state directory is `%LOCALAPPDATA%/AgentWorkboard/<clone has
 | PostToolUse | Update presence after shell or file-editing tools. For Claude, also hand over a waiting steer for the card it holds, and read the model from the session transcript when the input leaves it out. |
 | Stop | Mark the session idle and request a refresh. |
 | SessionEnd | Mark the session ended. |
-| SubagentStart and SubagentStop | Record the child agent ID, its parent session and the provider-reported role. A stop marks the child ended. |
+| SubagentStart and SubagentStop | Record the child agent ID, its parent session and the provider-reported role. A start gives the child its own owner ID so it can claim a card. A stop marks the child ended. |
 
 Claude reads `.claude/settings.json` at launch. On Windows launch Claude from the worktree root as shown in the Claude setup guide. Codex discovers `.codex/hooks.json` from nested directories in trusted project layers. In Codex, review the individual entries in `/hooks` or **Settings > Hooks**, then open a new session. A changed definition may require trust again. The host owns that decision. [Claude setup](../../.claude/docs/agent-workboard.md) · [Codex setup](../../.codex/docs/agent-workboard.md)
 
@@ -50,3 +50,22 @@ Routine events produce empty stdout. Meaningful prompt or startup context uses a
 ```
 
 Review adapters must set `AGENT_WORKBOARD_REVIEW=1` in the review subprocess environment. The shared entrypoint checks this before reading stdin, recording presence, or starting a service. Use provider options that disable unrelated hooks when running unattended reviews. Each reviewer handles one requested card and returns its result to the caller. [Claude hook I/O](https://code.claude.com/docs/en/hooks) · [Codex hook I/O and trust](https://developers.openai.com/codex/hooks/)
+
+## Connect another agent terminal
+
+Review adapters and terminal presence have separate integration points. Register a review adapter in the board's local provider settings to make it selectable under **Checking**. To appear under **Sessions**, a terminal or its wrapper can forward its own lifecycle events to the hook entry point. Ollama's model server can serve several requests in one process. A process ID alone cannot identify a user conversation, a child agent or its checkout. [Review adapter setup](PROVIDERS.md)
+
+From the installed checkout, invoke `python -B scripts/agent-workboard/board.py hook PROVIDER` with **one UTF-8 JSON object on stdin** per event. Use a stable provider ID. Supply these fields from the actual terminal event.
+
+| Field | Value |
+|---|---|
+| `cwd` | Absolute working directory of the event. The entry point resolves it to its Git checkout. |
+| `session_id` | Host conversation ID for a primary event. For a child event, supply its parent session ID. |
+| `agent_id` | Distinct host child ID for a child event. Omit for a primary event. |
+| `hook_event_name` | One of the event names in the lifecycle table above. |
+| `agent_type`, `model` | Role and actual runtime model when the terminal supplies them. |
+| `tool_name`, `tool_input` | For an edit event, the tool name and its file path or patch. This lets the board associate touched files with a claim. |
+
+On startup and prompt submission, consume `hookSpecificOutput.additionalContext` from stdout when supplied. That is where the board returns the session identity and pending steering. Forward the child's start and end while the parent and child IDs are available. Send `Stop` when a turn idles and `SessionEnd` when the conversation ends. A resumed terminal should use its original ID. If a host exposes only a model API, its review jobs still appear in the card's **Reviews and metrics**. Wiring lifecycle events requires a session-aware caller.
+
+Verify the integration in an isolated checkout. Start a real session, open its child if the host supports children, then inspect **Sessions** for the provider, model, checkout and parent ID. End the child and the parent and check both rows. Open a second independent repository and confirm the first checkout's IDs are absent. CLI claims and checkpoints use the provider-prefixed ID printed at startup.

@@ -41,6 +41,10 @@ def digest(value):
     return hashlib.sha256(value.encode('utf-8')).hexdigest()
 
 
+def history_path(card_id, activation_id):
+    return '.chat-history/workboard/'+digest(card_id+'\n'+activation_id)+'.md'
+
+
 def signature(action, data):
     inputs = {k:v for k,v in data.items() if k not in ('snapshot','preview_hash','request_id')}
     return digest(json.dumps([action,inputs],sort_keys=True,ensure_ascii=False))
@@ -81,6 +85,8 @@ def preview(action, data, card, root):
         instruction = PLANNER if target else ('Generate the local Markdown ADR scaffold from this card.' if data.get('create_adr',True) else MOVES['Ready'])
         if target:
             mode = 'Provider ADR planner · uses tokens'
+        if action == 'create' and data.get('append_session'):
+            instruction += '\nAppend the task to the selected ADR session: ' + str(data['append_session']) + '.'
     elif action=='checkpoint':
         target = card.get('owner') or ''
         instruction = 'Save a progress report from the current claimant with its evidence and remaining work.'
@@ -123,7 +129,7 @@ def record(db, action, data, card, root, key):
     if not isinstance(ident,str) or not 1<=len(ident)<=120 or any(ord(c)<32 for c in ident):
         raise ValueError('Invalid activation ID.')
     now = time.time()
-    path = '.chat-history/workboard/'+digest(key+'\n'+ident)+'.md'
+    path = history_path(key,ident)
     state = 'recorded'
     if spec['mode'].startswith('Provider'):
         state = 'queued'

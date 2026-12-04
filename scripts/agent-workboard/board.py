@@ -420,7 +420,7 @@ class Handler(BaseHTTPRequestHandler):
             if action=='hook-status':
                 from hook_status import inspect
                 return self.answer(inspect(service.root))
-            if action in ('claim','create') and data.get('checkout'):
+            if action in ('claim','create','checkpoint') and data.get('checkout'):
                 checkout, common = repository(data['checkout'])
                 if common != service.common:
                     raise ValueError('Select a worktree belonging to this repository.')
@@ -486,6 +486,11 @@ class Handler(BaseHTTPRequestHandler):
                     if data.get('delivery')=='cli':
                         service.board.inbox(data['owner'],data['checkout'],result['activation'])
                         service.board.publish_history(result['activation'])
+                if action=='checkpoint' and data.get('delivery')=='cli' and data.get('checkout'):
+                    instructions = service.board.inbox(data['owner'],data['checkout'],checkpoint_card=data['id'])
+                    if instructions:
+                        result['instructions'] = instructions
+                        service.board.publish_history()
             if action in ('review','create','adr'):
                 service.wake.set()
                 if action in ('create','adr'):
@@ -562,7 +567,7 @@ def main():
     if args.action == 'hook':
         payload = json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
     root, common = repository(payload.get('cwd') or args.root)
-    folder = local_dir(common)
+    folder = local_dir(common, root)
     folder.mkdir(parents=True,exist_ok=True)
     if args.action == 'serve':
         return serve(root,folder)
@@ -622,7 +627,7 @@ def main():
                     model=transcript_model(payload.get('agent_transcript_path') if parent else payload.get('transcript_path'))
                 receipt = request(url+'/api/presence',{'session':f'{provider}:{agent}','parent':parent,'role':payload.get('agent_type',''),
                                            'provider':provider,'model':model,'worktree':str(root),'event':event,'paths':paths},token)
-                if event=='SubagentStop':
+                if event=='SubagentStop' and provider=='claude':
                     print('{}')
                 instructions=receipt.get('instructions',[])
                 if event in ('SessionStart','SubagentStart'):
@@ -637,7 +642,7 @@ def main():
                 if not key:
                     continue
                 card = request(url+'/api/card?id='+quote(key.strip()))
-                if card['archived'] or card['stage']!='Ready' or card['owner']:
+                if card.get('group') or card['archived'] or card['stage']!='Ready' or card['owner']:
                     continue
                 try:
                     result = request(url+'/api/claim',{'id':card['id'],'version':card['version'],'owner':args.owner or '', 'checkout':str(root),'delivery':'cli'},token)

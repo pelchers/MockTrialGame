@@ -51,6 +51,25 @@ This example uses a locally maintained adapter for a Qwen model. Substitute your
 
 The program runs as the service user and is trusted executable code. Use an adapter you control that reviews only its input. Its scratch working directory and limited environment are conveniences, not an OS sandbox for third-party binaries. The evidence packet goes to the selected provider according to that adapter's data handling arrangements.
 
+### Use an installed model with local Ollama
+
+Run `ollama list` to find an installed model with a 32K context window. Copy [the Python example](examples/ollama_review.py) outside the checkout into your private adapter directory. It uses Python's standard library and sends one request per confirmed review to `127.0.0.1:11434/api/chat`. It reads the model name and generation counters from Ollama's response. Review replies and citations go through Workboard's usual checks.
+
+Add this entry to the existing `providers` array in the board's private `providers.json`. Substitute absolute paths for your Python executable and adapter copy, and use the exact installed model tag.
+
+```json
+{
+  "id": "ollama-qwen",
+  "label": "Local Ollama Qwen",
+  "command": ["C:/Python312/python.exe", "C:/WorkboardAdapters/ollama_review.py", "--model", "qwen2.5:7b"],
+  "timeout": 180
+}
+```
+
+After discovery refreshes, open a card, select **Move > Checking**, choose **Local Ollama Qwen** and a review profile, then confirm the instruction with **Start check**. This adapter supports review packets. Choose a separate planner for ADR generation. Workboard records the model response and the validated verdict on the card.
+
+For private timing receipts, append `"--runtime-dir", "C:/WorkboardAdapters/counters"` to the command after creating that directory. Each file records the input and output digests, model, token counts and nanosecond durations. `ollama ps` shows the loaded model. The example keeps it warm for two minutes between reviews. On a shared host, coordinate with other model users before running `ollama stop qwen2.5:7b`.
+
 ## Adapter protocol
 
 Input fields are `protocol` (currently 1), `request_id`, `profile`, `title`, `instructions`, `requirements`, `sources` and `checks`. Each requirement maps an exact metric name to its expected outcome. Each source ID maps to a path or label, starting line, kind and text. Checks measured by the dispatcher have their own rows. The provider cannot overwrite them.
@@ -90,7 +109,9 @@ The eleven validation methods cover HTTP, API contracts, DOM, visible text, visu
 
 A verified failed metric yields `changes_requested`. A provider or required-check blocker yields `blocked`. Missing evidence, malformed answers and inconclusive results yield `incomplete`. A pass requires positive evidence for every applicable requirement. The server alone compares worktree fingerprints and decides whether a General pass can promote the card. A focused pass retains its profile and scope.
 
-Sources include selected worktree files, the matching ADR checklist, phase and feature reports, and at most three short chat excerpts and four commit references. The dispatcher checks the files and quoted text, and uses the provider's judgment for the meaning and coverage of prose. Cache counts describe earlier runs. Protected files, linked paths, environment vaults, private references, binaries and oversized inputs are excluded. Common credential patterns are redacted. Supply only reviewable material in card text and documents. The text budget is 46,000 characters for file excerpts, 4,000 per ordinary excerpt, and 112 KiB for the full JSON packet. A large or missing record can leave a gate incomplete.
+Sources include selected worktree files, the matching ADR checklist, phase and feature reports, up to three explicitly selected chat excerpts, and up to four commit references. The two latest verified checkpoint exports for the card can each supply up to 2,000 characters of worker-reported evidence. Each excerpt cites the note's first line in the project journal. The dispatcher matches the saved claimant, note, activation and checkout to the exported record. A worker report can explain an observed result. Independent test and acceptance gates still require their own evidence.
+
+The dispatcher checks the files and quoted text, and uses the provider's judgment for the meaning and coverage of prose. Cache counts describe earlier runs. Protected files, linked paths, environment vaults, private references, binaries and oversized inputs are excluded. Common credential patterns are redacted. Supply only reviewable material in card text and documents. The text budget is 46,000 characters for file excerpts, 4,000 per ordinary excerpt, and 112 KiB for the full JSON packet. A large or missing record can leave a gate incomplete.
 
 ## CDP checks on this PC
 

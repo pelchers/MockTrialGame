@@ -85,7 +85,7 @@ ID = re.compile(r"[a-z][a-z0-9_-]{0,39}\Z")
 LIMIT = 512 * 1024
 TEXT_TYPES = {".md", ".txt", ".py", ".json", ".ts", ".tsx", ".js", ".mjs", ".cjs",
               ".jsx", ".astro", ".css", ".html", ".sql", ".yaml", ".yml", ".toml"}
-SECRET = re.compile(
+SECRET: re.Pattern[str] = re.compile(
     r"-----BEGIN [\w ]*PRIVATE KEY|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|"
     r"whsec_|[srp]k_(?:live|test)_|AKIA|re_[\w]+_)[\w-]{8,}|"
     r"\b[a-z][\w+.-]*://[^\s/@]+:[^\s/@]+@|"
@@ -256,6 +256,59 @@ def _clean(value, limit):
                      else line for line in value[:limit].splitlines())
 
 
+def _read_source(root, name, *, chat=False, limit=LIMIT):
+    path = _safe_path(root, name, chat=chat)
+    if not path:
+        return None
+    try:
+        with path.open("rb") as stream:
+            if _safe_path(root, name, chat=chat) is None or not os.path.samestat(path.stat(), os.fstat(stream.fileno())):
+                return None
+            raw = stream.read(limit + 1)
+        if len(raw) > limit or b"\0" in raw or re.search(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----", raw):
+            return None
+        return raw.decode("utf-8-sig").replace("\r\n", "\n")
+    except (OSError, UnicodeError):
+        return None
+
+
+def _checkpoint_sources(root, card):
+    from steering import history_path, quote_block
+
+    sources = {}
+    card_id = card.get("id")
+    notes = {(row["owner"], row["note"]) for row in card.get("checkpoints", [])
+             if isinstance(row.get("owner"), str) and isinstance(row.get("note"), str)}
+    # Board.card returns activations newest first. Use the two latest verified exports.
+    for row in card.get("activations", []):
+        if (row.get("action") != "checkpoint" or row.get("card") != card_id
+                or row.get("state") != "checkpoint saved" or row.get("exported") != 1
+                or Path(row.get("checkout") or "") != root):
+            continue
+        note = row.get("outcome")
+        if (not isinstance(card_id, str) or not isinstance(row.get("id"), str)
+                or not isinstance(note, str) or not 0 < len(note) <= 2000
+                or (row.get("target"), note) not in notes):
+            continue
+        name = history_path(card_id, row["id"])
+        if row.get("path") != name:
+            continue
+        content = _read_source(root, name, chat=True, limit=32 * 1024)
+        note = note.replace("\r\n", "\n")
+        outcome = quote_block(note) + "\n"
+        metadata = f"Card: {card_id}\nActivation: {row['id']}\nAction: checkpoint · {row['stage']}"
+        if (not content or content.split("\n\n", 2)[1:2] != [metadata]
+                or not content.endswith("\n\n" + outcome)):
+            continue
+        line = content[:-len(outcome)].count("\n") + 2
+        sources[f"CHECKPOINT{len(sources)+1}"] = dict(
+            path=name, line=line, kind="worker_attestation", text=_clean(note, 2000),
+            provenance="Verified project export of a worker report. Test execution is worker-attested.")
+        if len(sources) == 2:
+            break
+    return sources
+
+
 def _row(name, expected, status="not_run", evidence="", actual="No qualifying observation supplied."):
     return dict(name=name, status=status, evidence=evidence, expected=expected, actual=actual)
 
@@ -288,7 +341,7 @@ def _cached_tests(root, requested):
 
 def _context(root, profile, card):
     requirements = dict(CATALOG[profile])
-    sources, checks, requested = {}, [], []
+    sources, checks, requested = _checkpoint_sources(root, card), [], []
     criteria = card.get("criteria") or []
     if not isinstance(criteria, list) or len(criteria) > 120:
         raise DispatchError("Card exceeds the 120-criterion review limit.", "incomplete")
@@ -318,7 +371,8 @@ def _context(root, profile, card):
             path = ref.get("path") if isinstance(ref, dict) else ref
             line = ref.get("line", 1) if isinstance(ref, dict) else 1
             if isinstance(ref, dict) and ref.get("kind") == "chat":
-                if (len(chats) < 3 and type(line) is int and line > 0 and isinstance(path, str) and
+                if (ref.get("note") == "Selected source segment." and
+                        len(chats) < 3 and type(line) is int and line > 0 and isinstance(path, str) and
                         re.fullmatch(r"\.chat-history/(?:user-messages|sessions/[\w.-]+)\.md", path)):
                     chats.append((path, line))
                 continue
@@ -372,29 +426,17 @@ def _context(root, profile, card):
         cached = _cached_tests(root, requested)
         if cached:
             sources["CACHE"] = dict(path="Previous Turbo logs (revision unverified)", line=1, kind="cache", text=cached)
-    remaining = 46000
+    remaining = 46000 - sum(len(src["text"]) for src in sources.values() if src["kind"] == "worker_attestation")
     seen = set()
     for name, line in chats + requested:
         chat = (name, line) in chats
         if len(sources) >= 20 or remaining < 200 or (name, line) in seen:
             continue
         seen.add((name, line))
-        path = _safe_path(root, name, chat=chat)
-        if not path:
+        content = _read_source(root, name, chat=chat, limit=4 * 1024 * 1024 if chat else LIMIT)
+        if content is None:
             continue
-        try:
-            with path.open("rb") as stream:
-                if _safe_path(root, name, chat=chat) is None or not os.path.samestat(path.stat(), os.fstat(stream.fileno())):
-                    continue
-                size_limit = 4 * 1024 * 1024 if chat else LIMIT
-                raw = stream.read(size_limit + 1)
-            if len(raw) > size_limit or b"\0" in raw:
-                continue
-            content = raw.decode("utf-8-sig")
-            if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", content):
-                continue
-        except (OSError, UnicodeError):
-            continue
+        path = root / name
         lines = content.splitlines()
         checklist = lane and name == f".adr/orchestration/{lane}/primary_task_list.md"
         if checklist and profile == "general" and line == (primary_line or 1):
@@ -539,11 +581,13 @@ Each metric has name (exact requested key), status (passed, failed, blocked, not
 source (one supplied source ID), quote (exact contiguous text from that excerpt), and actual (your finding).
 Omit unobserved metrics to save output. A pass/failure needs a quote demonstrating the result for the
 reviewed scope. Requirements, checkmarks, code, commit subjects and proposed commands do not prove a
-test ran. Distinguish historical observations from current results. Check the relevant revision,
+test ran. Card criteria describe what to evaluate. Cite substantive evidence for the outcome of each metric, including ideation. Distinguish historical observations from current results. Check the relevant revision,
 suites, counts, environments, measurements, roles, story coverage, viewports and unresolved exceptions.
 Only explicitly documented exclusions qualify as not_applicable. External deferrals remain blocked.
 Source files are excerpts of the current checkout. Commit references and Turbo cache counts are
-historical context only. Cite recorded checks as recorded, distinguish them from live checks;
+historical context only. Attribute worker_attestation excerpts to the worker. They document what
+the worker reported and cannot independently satisfy a test or acceptance gate.
+Cite recorded checks as recorded, distinguish them from live checks;
 the two CDP host checks cover only their named scopes. If all supplied live checks pass and you
 can support the remaining rows, return passed. Scripted browser tests cannot satisfy the separate Claude-in-Chrome requirement. A focused review
 covers its own profile. For ideation include the recommendation and what evidence would change it."""
@@ -633,10 +677,13 @@ def _assessment(requirements, sources, response):
         ref = a.get("source")
         src = sources.get(ref) if isinstance(ref, str) else None
         quote = a.get("quote")
+        if status in ("passed", "failed") and ref == "CRITERIA":
+            rows.append(_row(name, expected, actual="The citation repeats a card criterion. Cite the proposal or an observation that addresses it."))
+            continue
         supported = (src and isinstance(quote, str) and 6 <= len(quote.strip()) <= 900
                      and quote in src["text"] and "[redacted]" not in quote and actual)
         if status in ("passed", "failed") and supported:
-            if src["kind"] == "cache" or (name not in IDEATION and src["kind"] in ("brief", "requirement")):
+            if src["kind"] in ("cache", "worker_attestation") or (name not in IDEATION and src["kind"] in ("brief", "requirement")):
                 supported = False
             if name in (ENGINEERING | WALK | STORIES | UX | CLOSEOUT) and name != "Permissions and persistence":
                 supported = supported and src["kind"] == "record"
@@ -658,7 +705,7 @@ def _assessment(requirements, sources, response):
                 supported = supported and re.search(_TEST_TOPICS[name], quote, re.I)
         if isinstance(status, str) and status in STATUSES and supported:
             line = src["line"] + src["text"][:src["text"].index(quote)].count("\n")
-            rows.append(_row(name, expected, status, f'{src["path"]}:{line}: {quote.strip()}', actual))
+            rows.append(_row(name, expected, status, f'{src["path"]}:{line} — {quote.strip()}', actual))
         elif status == "blocked":
             rows.append(_row(name, expected, "blocked", "", actual or "Reviewer reported a blocker."))
         else:
@@ -902,7 +949,10 @@ def run_review(root: Path, config_dir: Path, job: dict, card: dict, before_launc
         if not spec or not spec[1]:
             raise DispatchError("Selected provider is unavailable. Check its local configuration.")
         requirements, sources, checks = _context(root, profile, card)
-        prior = {r['id']: r for r in card.get('reviews',[]) if r.get('id')!=job['id']}
+        from card_details import review_evidence
+        # A saved outcome that credited a criterion cannot serve as an observation in a new packet.
+        prior = {r['id']: r for r in card.get('reviews',[]) if r.get('id') != job['id']
+                 and 'recorded_state' not in review_evidence(r)}
         receipts = [a for a in card.get('activations',[]) if a.get('id') in prior and a.get('replied') and a.get('exported')]
         for number, activation in enumerate(receipts[:3],1):
             record = prior[activation['id']]

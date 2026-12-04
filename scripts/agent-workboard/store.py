@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 import card_details as details
+import card_groups
 import steering
 
 
@@ -36,9 +37,14 @@ def repository(path):
     return root, common
 
 
-def local_dir(common):
-    parent = Path(os.environ.get('AGENT_WORKBOARD_HOME') or
-                  (Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local/share') / 'AgentWorkboard'))
+def local_dir(common, root=None):
+    home = os.environ.get('AGENT_WORKBOARD_HOME')
+    scoped_root = Path(os.environ.get('AGENT_WORKBOARD_SCOPED_ROOT') or '.')
+    scoped_home = Path(os.environ.get('AGENT_WORKBOARD_SCOPED_HOME') or '.')
+    # One desktop process may host several worktrees sharing the same Git common dir.
+    if not home and scoped_root.is_absolute() and scoped_home.is_absolute() and root == scoped_root.resolve():
+        home = scoped_home
+    parent = Path(home or (Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local/share') / 'AgentWorkboard'))
     key = hashlib.sha256(os.path.normcase(str(common)).encode()).hexdigest()[:18]
     return parent / key
 
@@ -161,6 +167,9 @@ class Board:
             """)
             if 'checkout' not in {row['name'] for row in db.execute('PRAGMA table_info(cards)')}:
                 db.execute("ALTER TABLE cards ADD checkout TEXT DEFAULT ''")
+            if 'adr_scope' not in {row['name'] for row in db.execute('PRAGMA table_info(cards)')}:
+                db.execute("ALTER TABLE cards ADD adr_scope TEXT NOT NULL DEFAULT '{}'")
+            card_groups.schema(db)
             if 'profile_version' not in {row['name'] for row in db.execute('PRAGMA table_info(reviews)')}:
                 db.execute("ALTER TABLE reviews ADD profile_version INTEGER DEFAULT 1")
             db.executescript(details.SCHEMA)
@@ -212,7 +221,7 @@ class Board:
     def ingest(self, force=False):
         import ingest
         with self.ingesting:
-            before = 'attribution-v2:' + fingerprint(self.root, True)
+            before = 'adr-scope-v1:' + fingerprint(self.root, True)
             with self.connection() as db:
                 unchanged = before == self.meta(db, 'ingested')
                 passed = list(db.execute("""SELECT c.id,c.checkout,c.scopes,r.snapshot,c.version FROM cards c
@@ -226,7 +235,7 @@ class Board:
             from references import manual_bank
             with self.connection() as db:
                 manual_cards = [self.unpack(row, ('refs','scopes','criteria')) for row in
-                                db.execute("SELECT * FROM cards WHERE id LIKE 'task-%'")]
+                                db.execute("SELECT * FROM cards WHERE id LIKE 'task-%' AND manual=1")]
             refreshed = [(card['id'], json.dumps(manual_bank(Path(card['checkout'] or self.root),card)))
                          for card in manual_cards if Path(card['checkout'] or self.root).is_dir()]
             now = time.time()
@@ -238,6 +247,16 @@ class Board:
                 for key in removable:
                     changes += db.execute('DELETE FROM cards WHERE id=?',(key,)).rowcount
                 for card in rows:
+                    if card.get('origin') == 'workboard:standalone':
+                        original = db.execute('SELECT manual,checkout FROM cards WHERE id=?', (card['id'],)).fetchone()
+                        if original and original['manual']:
+                            # The ADR projects this local task. Its line can move while the
+                            # original card retains its description, criteria and attribution.
+                            if Path(original['checkout'] or self.root) == self.root:
+                                identity = json.dumps(card['adr_scope'], sort_keys=True)
+                                changes += db.execute('UPDATE cards SET adr_scope=? WHERE id=? AND adr_scope<>?',
+                                                      (identity, card['id'], identity)).rowcount
+                            continue
                     db.execute("""INSERT INTO card_info(id,source_human,source_date) VALUES(?,?,?)
                         ON CONFLICT(id) DO UPDATE SET source_human=excluded.source_human,source_date=excluded.source_date""",
                         (card['id'],card.get('responsible',''),card.get('completed_at')))
@@ -245,16 +264,17 @@ class Board:
                         db.execute('INSERT OR IGNORE INTO people(name) VALUES(?)',(card['responsible'],))
                     values = (card['title'], card.get('feature', ''), card.get('description', ''),
                               card.get('author', ''), json.dumps(card.get('refs', [])),
-                              json.dumps(card.get('scopes', [])), json.dumps(card.get('criteria', [])))
+                              json.dumps(card.get('scopes', [])), json.dumps(card.get('criteria', [])),
+                              json.dumps(card.get('adr_scope') or {}, sort_keys=True))
                     old = db.execute('SELECT * FROM cards WHERE id=?', (card['id'],)).fetchone()
                     stage = card['stage'] if card['stage'] in STAGES else 'Ready'
                     choice=db.execute('SELECT archived FROM archive_choices WHERE card=?',(card['id'],)).fetchone()
                     source_archive=choice[0] if choice else int(stage=='Passed')
                     if not old:
-                        db.execute('INSERT INTO cards(title,feature,description,author,refs,scopes,criteria,id,stage,archived,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                        db.execute('INSERT INTO cards(title,feature,description,author,refs,scopes,criteria,adr_scope,id,stage,archived,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                                    (*values, card['id'], stage, int(stage == 'Passed'), now))
-                    elif values != tuple(old[key] for key in ('title','feature','description','author','refs','scopes','criteria')) or (not old['manual'] and old['stage'] != stage):
-                        db.execute('UPDATE cards SET title=?,feature=?,description=?,author=?,refs=?,scopes=?,criteria=?,stage=?,archived=?,updated=?,version=version+1 WHERE id=?',
+                    elif values != tuple(old[key] for key in ('title','feature','description','author','refs','scopes','criteria','adr_scope')) or (not old['manual'] and old['stage'] != stage):
+                        db.execute('UPDATE cards SET title=?,feature=?,description=?,author=?,refs=?,scopes=?,criteria=?,adr_scope=?,stage=?,archived=?,updated=?,version=version+1 WHERE id=?',
                                    (*values,old['stage'] if old['manual'] else stage,old['archived'] if old['manual'] else source_archive,now,card['id']))
                     else:
                         continue
@@ -279,6 +299,7 @@ class Board:
 
     def card(self, key):
         with self.connection() as db:
+            db.execute('BEGIN')
             row = db.execute('SELECT * FROM cards WHERE id=?',(key,)).fetchone()
             if not row:
                 raise KeyError('Unknown card.')
@@ -295,10 +316,18 @@ class Board:
             for activation in result['activations']:
                 if activation['exported'] and Path(activation['checkout'])==Path(result['checkout'] or self.root):
                     result['refs'].append({'kind':'chat','label':'Workboard · '+activation['action'],'path':activation['path'],'line':1})
-            result['reviews'] = [self.unpack(item, ('metrics',)) for item in
+            result['reviews'] = [details.review_evidence(self.unpack(item, ('metrics',))) for item in
                                  db.execute('SELECT * FROM reviews WHERE card=? ORDER BY created DESC',(key,))]
             result['checkpoints'] = [dict(item) for item in db.execute(
                 'SELECT owner,note,created FROM checkpoints WHERE card=? ORDER BY created DESC LIMIT 25',(key,))]
+            card_groups.decorate(db, result)
+            identity = result.get('adr_scope') or {}
+            if identity.get('source_path') and not any(
+                ref.get('path') == identity['source_path'] and ref.get('line') == identity.get('source_line')
+                for ref in result['refs']
+            ):
+                result['refs'].append({'kind':'plan', 'label':'ADR task entry',
+                                       'path':identity['source_path'], 'line':identity.get('source_line') or 1})
         try:
             current = self.snapshot(result) if result['reviews'] else ''
         except (ValueError,OSError,subprocess.SubprocessError):
@@ -320,11 +349,22 @@ class Board:
 
     def summary(self):
         with self.connection() as db:
+            # All membership, stage and revision reads describe the same board frame.
+            db.execute('BEGIN')
             info={row['id']:row for row in db.execute('SELECT * FROM card_info')}
-            cards=[details.enrich(db,dict(row),info.get(row['id'])) for row in db.execute("""SELECT c.id,title,feature,stage,author,owner,c.checkout,
-                substr(description,1,240) AS description,version,archived,c.updated,r.state AS review_state,r.profile AS review_profile
+            cards=[details.enrich(db,dict(row),info.get(row['id'])) for row in db.execute("""SELECT c.id,title,feature,stage,author,owner,c.checkout,c.adr_scope,
+                substr(description,1,240) AS description,version,archived,c.updated,r.state AS review_state,r.profile AS review_profile,
+                CASE WHEN instr(r.metrics,'Card criteria:') THEN r.metrics END AS candidate_metrics
                 FROM cards c LEFT JOIN reviews r ON r.id=(SELECT id FROM reviews WHERE card=c.id ORDER BY created DESC LIMIT 1)
                 ORDER BY archived,c.updated DESC,c.id""")]
+            for card in cards:
+                metrics = card.pop('candidate_metrics')
+                if metrics:
+                    review = details.review_evidence({'state': card['review_state'], 'metrics': json.loads(metrics)})
+                    if 'recorded_state' in review:
+                        card['review_recorded_state'] = review['recorded_state']
+                        card['review_state'] = review['state']
+            card_groups.decorate_many(db, cards)
             sessions = [dict(row) for row in db.execute('SELECT * FROM sessions WHERE seen>? ORDER BY seen DESC',(time.time()-86400,))]
             for session in sessions:
                 if session['state'] == 'active' and time.time()-session['seen'] > 300:
@@ -332,8 +372,9 @@ class Board:
                 if session['state']=='quiet' and time.time()-session['seen'] > 900:
                     session['state'] = 'inspect checkpoint'
             return {'repo':self.root.name,'root':str(self.root),'revision':self.meta(db,'revision'),
-                    'cards':cards,'sessions':sessions,'people':details.directory(db),
+                    'cards':cards,'adr_catalog':card_groups.catalog(db),'sessions':sessions,'people':details.directory(db),
                     'draft_default':self.meta(db,'draft_default')!='off',
+                    'ui_draft_default':self.meta(db,'draft_default')=='on',
                     'reviewer':self.meta(db,'reviewer'),
                     'default_human':self.meta(db,'default_human'),
                     'jobs':[dict(r) for r in db.execute("""SELECT r.id,card,c.title,provider,profile,state,r.updated
@@ -381,9 +422,13 @@ class Board:
             if prior:
                 card['handoff'] = prior['steer']
             if row['stage']=='Changes requested':
-                result=db.execute('SELECT summary FROM reviews WHERE card=? ORDER BY created DESC LIMIT 1',(row['id'],)).fetchone()
+                result=db.execute('SELECT state,summary,metrics FROM reviews WHERE card=? ORDER BY created DESC LIMIT 1',(row['id'],)).fetchone()
                 if result:
-                    card['findings']=result['summary']
+                    review = details.review_evidence(self.unpack(result, ('metrics',)))
+                    card['findings'] = review['summary']
+                    if 'recorded_state' in review:
+                        failures = [m['name'] + ': ' + m['evidence'] for m in review['metrics'] if m.get('status') == 'failed']
+                        card['findings'] = '\n'.join([review['summary'], *failures])
         return card,root
 
     def preview(self, action, data):
@@ -391,6 +436,8 @@ class Board:
             row = None if action=='create' else db.execute('SELECT * FROM cards WHERE id=?',(data['id'],)).fetchone()
             if action!='create' and not row:
                 raise KeyError('Unknown card.')
+            if row and row['id'].startswith('group-'):
+                raise Conflict('Open a member phase to act on the work.')
             card,root = self.prepare(db,action,data,row)
             return steering.preview(action,data,card,root)
 
@@ -432,13 +479,18 @@ class Board:
             self.bump(db)
         self.publish_history(ident)
 
-    def inbox(self, session, checkout, activation=None):
+    def inbox(self, session, checkout, activation=None, checkpoint_card=None):
         with self.transaction() as db:
             rows = list(db.execute("""SELECT a.* FROM activations a JOIN cards c ON c.id=a.card WHERE
                 c.owner=? AND c.checkout=? AND c.stage='Working' AND c.archived=0 AND a.state='awaiting session'
-                AND a.target=c.owner AND a.exported=1 AND (? IS NULL OR a.id=?) ORDER BY a.created LIMIT 4""",(session,str(checkout),activation,activation)))
+                AND a.target=c.owner AND a.exported=1 AND (? IS NULL OR a.id=?)
+                AND (? IS NULL OR c.id=?) ORDER BY a.created LIMIT 4""",
+                (session,str(checkout),activation,activation,checkpoint_card,checkpoint_card)))
             for row in rows:
-                steering.update(db,row['id'],'returned to claimant CLI' if activation else 'returned to session hook')
+                delivery = 'returned to claimant CLI' if activation else 'returned to session hook'
+                if checkpoint_card:
+                    delivery = 'returned at worker checkpoint'
+                steering.update(db,row['id'],delivery)
             if rows:
                 self.bump(db)
             return [r['prompt'] for r in rows]
@@ -446,6 +498,10 @@ class Board:
     def mutate(self, action, data):
         now = time.time()
         with self.transaction() as db:
+            if action == 'scope':
+                result = card_groups.change(db, self.root, data)
+                self.bump(db)
+                return result
             if action=='person':
                 details.change_person(db,data)
                 self.bump(db)
@@ -489,7 +545,10 @@ class Board:
                 criteria = data.get('criteria') or []
                 if not isinstance(criteria,list):
                     raise ValueError('Criteria must be a list.')
-                key = 'task-' + uuid.uuid4().hex[:12]
+                if data.get('append_session') and not request_id:
+                    raise ValueError('An ADR append needs a create request ID for safe retries.')
+                key = 'task-' + (hashlib.sha256(request_id.encode()).hexdigest()[:12]
+                                 if data.get('append_session') else uuid.uuid4().hex[:12])
                 from references import explicit_chat, manual_bank
                 scope = safe_scopes(data.get('scopes') or [])
                 checkout = Path(data.get('checkout') or self.root)
@@ -507,8 +566,12 @@ class Board:
                 self.bump(db)
                 card,root = self.prepare(db,action,data,None)
                 ident = steering.record(db,action,data,card,root,key)
+                if data.get('append_session'):
+                    card_groups.change(db, checkout, {'operation':'append','session':data['append_session'],'id':key})
                 return {'id':key,'activation':ident}
             key = str(data['id'])
+            if key.startswith('group-'):
+                raise Conflict('Open a member phase to act on the work.')
             if action == 'review':
                 old = db.execute('SELECT * FROM reviews WHERE id=?',(data['request_id'],)).fetchone()
                 if old and not data.get('steer') and old['card']==key and old['provider']==data['provider'] and old['profile']==data['profile']:
@@ -566,6 +629,8 @@ class Board:
                 if stage!='Working' or archived or not str(data.get('steer','')).strip():
                     raise ValueError('Enter an updated instruction on an open Working card.')
             elif action == 'checkpoint':
+                if data.get('checkout') and Path(data['checkout']) != Path(row['checkout'] or self.root):
+                    raise Conflict('Checkpoint this card from its claimed checkout.')
                 note = str(data.get('note','')).strip()
                 if steering.SECRET.search(note):
                     raise ValueError('Remove the apparent credential before saving the checkpoint to chat history.')
