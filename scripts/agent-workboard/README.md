@@ -70,7 +70,7 @@ Open **Sessions** or append `?view=sessions` to the service URL. The page shows 
 
 Linked worktrees using the same state home share claims through their common Git directory. Separate clones and unrelated repositories get separate boards. Claude and Codex child hooks supply start/stop events. For Codex, a read-only local thread-index fallback also finds recent sessions from before hook approval. Recent activity is a timestamped observation. Quiet or unreported work cannot be identified reliably as an actively running model. Additional providers report board-dispatched jobs automatically; their independently launched terminals need a compatible hook or activity adapter.
 
-Use **Board settings > Check hook status** or `python -B scripts/agent-workboard/board.py hook-status` to query this checkout's current Codex inventory. New and modified hooks can be reviewed, trusted or disabled in the CLI's `/hooks` screen. The diagnostic uses a local host query without opening a model turn.
+Run `python -B scripts/agent-workboard/board.py hook-status` in the affected checkout to query its installed Codex CLI directly. The JSON names the checkout. **Board settings > Check hook status** queries the checkout hosting the service, which can differ when worktrees share a board. Review new and modified hooks individually in the CLI's `/hooks` screen. The diagnostic runs a local inventory query without opening a model turn.
 
 ## Partition work on one PC
 

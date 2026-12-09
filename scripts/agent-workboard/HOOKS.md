@@ -51,6 +51,27 @@ Routine events produce empty stdout. Meaningful prompt or startup context uses a
 
 Review adapters must set `AGENT_WORKBOARD_REVIEW=1` in the review subprocess environment. The shared entrypoint checks this before reading stdin, recording presence, or starting a service. Use provider options that disable unrelated hooks when running unattended reviews. Each reviewer handles one requested card and returns its result to the caller. [Claude hook I/O](https://code.claude.com/docs/en/hooks) · [Codex hook I/O and trust](https://developers.openai.com/codex/hooks/)
 
+## Check Codex hook approvals on Windows
+
+From the checkout you want to inspect, run the following in PowerShell. The command asks a fresh Codex host for its inventory and prints the checkout, hook sources, trust states and definition errors.
+
+```powershell
+$checkout = git rev-parse --show-toplevel
+python -B (Join-Path $checkout 'scripts/agent-workboard/board.py') --root $checkout hook-status
+```
+
+If Codex reports changed hooks, open **Review hooks** at startup or enter `/hooks`. Select the event and handler. Review its source and command before accepting it. Repeat the inventory command to verify the saved decision. The host stores approvals on the machine. A component sync carries the definitions for Claude and Codex.
+
+If a trusted Bash hook fails to open a Windows script path, check `Get-Command bash.exe -All`. When the WSL launcher comes first, start the npm Codex CLI from a fresh PowerShell tab with Git for Windows first on that tab’s PATH. The example uses the default Git installation path.
+
+```powershell
+$gitBin = Join-Path $env:ProgramFiles 'Git\bin'
+if (!(Test-Path -LiteralPath (Join-Path $gitBin 'bash.exe'))) { throw 'Locate the Git for Windows bin directory first.' }
+$env:Path = "$gitBin;$env:Path"
+(Get-Command bash.exe).Source
+codex.cmd --no-daemon -C (Get-Location).Path
+```
+
 ## Connect another agent terminal
 
 Review adapters and terminal presence have separate integration points. Register a review adapter in the board's local provider settings to make it selectable under **Checking**. To appear under **Sessions**, a terminal or its wrapper can forward its own lifecycle events to the hook entry point. Ollama's model server can serve several requests in one process. A process ID alone cannot identify a user conversation, a child agent or its checkout. [Review adapter setup](PROVIDERS.md)

@@ -568,6 +568,10 @@ def main():
     if args.action == 'hook':
         payload = json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
     root, common = repository(payload.get('cwd') or args.root)
+    if args.action == 'hook-status':
+        from hook_status import inspect
+        print(json.dumps(inspect(root), indent=2))
+        return
     folder = local_dir(common, root)
     folder.mkdir(parents=True,exist_ok=True)
     if args.action == 'serve':

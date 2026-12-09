@@ -40,5 +40,6 @@ def inspect(root):
             source=hook.get('pluginId') or hook.get('sourcePath') or 'Host'
             state=hook.get('trustStatus','unknown') if hook.get('enabled',True) else 'disabled'
             groups[source,state]+=1
-    return {'groups':[{'source':src,'state':state,'count':n} for (src,state),n in sorted(groups.items())],
+    return {'checkout':str(root),
+            'groups':[{'source':src,'state':state,'count':n} for (src,state),n in sorted(groups.items())],
             'errors':errors}
