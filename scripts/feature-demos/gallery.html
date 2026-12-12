@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Feature demos</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      color: CanvasText;
+      background: Canvas;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: clamp(1rem, 4vw, 3rem);
+    }
+    h1 {
+      margin: 0 0 1.25rem;
+      font-size: 2.1rem;
+    }
+    h2 {
+      margin: 0.25rem 0;
+    }
+    label {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    select,
+    input {
+      display: block;
+      margin: 0.3rem 0 1rem;
+      padding: 0.65rem;
+      width: 100%;
+      font: inherit;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 1rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.4fr);
+      gap: 1.25rem;
+    }
+    #list {
+      max-height: 65vh;
+      overflow: auto;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: Highlight;
+      color: HighlightText;
+    }
+    video {
+      width: 100%;
+      max-height: 54vh;
+      background: #101319;
+      display: block;
+      margin: 1rem 0;
+    }
+    small {
+      display: block;
+    }
+    .meta {
+      font-size: 0.9rem;
+    }
+    @media (max-width: 680px) {
+      .layout,
+      .controls {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      #list {
+        max-height: 24vh;
+        margin-bottom: 1rem;
+      }
+    }
+  </style>
+  <main>
+    <h1>Feature demos</h1>
+    <div class="controls">
+      <label
+        >Role<select id="role">
+          <option value="">All roles</option>
+        </select></label
+      >
+      <label
+        >Find a demo<input id="search" type="search" placeholder="Feature, story or title"
+      /></label>
+    </div>
+    <div class="layout">
+      <nav aria-label="Recordings">
+        <p id="count" aria-live="polite"></p>
+        <ul id="list"></ul>
+      </nav>
+      <section id="detail" aria-label="Selected recording" hidden>
+        <h2 id="title"></h2>
+        <p class="meta" id="info"></p>
+        <video id="player" controls preload="metadata" playsinline></video>
+        <h3>Recorded steps</h3>
+        <ol id="steps"></ol>
+        <p class="meta" id="verification"></p>
+        <a id="record">Open verification record</a>
+      </section>
+    </div>
+  </main>
+  <script id="data" type="application/json">
+    DEMO_CATALOG_JSON
+  </script>
+  <script>
+    const rows = JSON.parse(document.querySelector('#data').textContent);
+    const get = (id) => document.getElementById(id);
+    let selected;
+    function label(role) {
+      return role
+        .split('-')
+        .map((x) => x[0].toUpperCase() + x.slice(1))
+        .join(' ');
+    }
+    for (const role of [...new Set(rows.map((r) => r.role))])
+      get('role').add(new Option(label(role), role));
+    function pick(row) {
+      selected = row;
+      get('detail').hidden = !row;
+      const video = get('player');
+      video.pause();
+      if (!row) {
+        video.removeAttribute('src');
+        video.load();
+        return;
+      }
+      get('title').textContent = row.title;
+      get('info').textContent = [label(row.role), row.feature, ...row.stories].join(' · ');
+      video.src = row.role + '/' + row.video;
+      video.setAttribute('aria-label', row.title);
+      get('steps').replaceChildren(
+        ...row.steps.map((s) => {
+          const li = document.createElement('li');
+          li.textContent = s;
+          return li;
+        }),
+      );
+      get('verification').textContent = row.verifiedBy;
+      get('record').href = row.role + '/' + row.video.replace(/\.(webm|mp4)$/, '.demo.json');
+      for (const b of get('list').querySelectorAll('button'))
+        b.setAttribute('aria-pressed', String(b.dataset.key === row.role + '/' + row.video));
+    }
+    function draw() {
+      const role = get('role').value,
+        q = get('search').value.trim().toLowerCase();
+      const shown = rows.filter(
+        (r) =>
+          (!role || r.role === role) &&
+          [r.title, r.feature, ...r.stories].join(' ').toLowerCase().includes(q),
+      );
+      get('count').textContent =
+        shown.length + ' ' + (shown.length === 1 ? 'recording' : 'recordings');
+      get('list').replaceChildren(
+        ...shown.map((row) => {
+          const li = document.createElement('li'),
+            b = document.createElement('button'),
+            small = document.createElement('small');
+          b.type = 'button';
+          b.dataset.key = row.role + '/' + row.video;
+          b.textContent = row.title;
+          small.textContent = label(row.role);
+          b.append(small);
+          b.onclick = () => pick(row);
+          li.append(b);
+          return li;
+        }),
+      );
+      pick(shown.includes(selected) ? selected : shown[0]);
+    }
+    get('role').onchange = draw;
+    get('search').oninput = draw;
+    draw();
+  </script>
+</html>

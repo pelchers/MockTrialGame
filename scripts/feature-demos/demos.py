@@ -1,0 +1,271 @@
+"""Publish and inventory tested feature recordings. Paths are relative to a checkout."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+MEDIA = {".mp4", ".webm"}
+# A person watching has to be able to read each step: the state before, the action and the result.
+# Four seconds a step is the floor for a new recording (the user's review, 2026-12-12: the first
+# library ran at a median of two seconds a step, too fast to follow).
+PACE = 4.0
+# Plain text for people: curly quotes, dashes, arrows, the times sign, the ellipsis character and
+# non-breaking spaces are the mechanical AI-speak tells (plain-speech-convention).
+PLAIN = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
+         "\u2192": ">", "\u2190": "<", "\u00d7": "x", "\u2026": "...", "\u00a0": " ", "\u202f": " "}
+TEXT_FIELDS = ("title", "feature", "verifiedBy")
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def safe_slug(value):
+    require(SLUG.fullmatch(value) and not Path(value).is_reserved(), f"Invalid path segment: {value!r}")
+    return value
+
+
+def local(path, root):
+    require(path.resolve().is_relative_to(root.resolve()) and path.resolve() == path.absolute(),
+            f"Expected a local path within {root}: {path}")
+    return path
+
+
+def plain(text):
+    for bad, good in PLAIN.items():
+        text = text.replace(bad, good)
+    return text
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def probe(path):
+    """Require two readable frames, including one beyond the start."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        for offset in ("0", "1"):
+            result = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ss", offset,
+                                     "-frames:v", "1", "-vf", "scale=32:32", "-f", "rawvideo",
+                                     "-pix_fmt", "rgb24", "pipe:1"], capture_output=True, check=True)
+            require(len(result.stdout) == 3072, f"Missing video frame at {offset}s: {path}")
+        return
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    try:
+        require(cap.isOpened(), f"Cannot open {path}")
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        require(0 < fps < 300, f"Invalid frame rate: {path}")
+        for _ in range(1 + max(1, int(fps))):
+            ok, frame = cap.read()
+            require(ok and frame is not None and min(frame.shape[:2]) > 32, f"Incomplete video: {path}")
+    finally:
+        cap.release()
+
+
+def duration(path):
+    """Seconds of playable video, counted from decoded frames (WebM headers often omit the length)."""
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        result = subprocess.run([ffprobe, "-v", "error", "-count_frames", "-select_streams", "v:0",
+                                 "-show_entries", "stream=nb_read_frames,avg_frame_rate", "-of", "json",
+                                 str(path)], capture_output=True, text=True, check=True)
+        stream = json.loads(result.stdout)["streams"][0]
+        num, _, den = stream["avg_frame_rate"].partition("/")
+        return int(stream["nb_read_frames"]) * float(den or 1) / float(num)
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    try:
+        fps, frames = cap.get(cv2.CAP_PROP_FPS), 0
+        require(0 < fps < 300, f"Invalid frame rate: {path}")
+        while cap.grab():
+            frames += 1
+        return frames / fps
+    finally:
+        cap.release()
+
+
+def check(path, meta, decode=False):
+    role = safe_slug(meta["role"])
+    slug = safe_slug(path.name.removesuffix(".demo.json"))
+    require(path.parent.name == role and meta["schemaVersion"] == 1, f"Invalid role or version in {path}")
+    video = Path(meta["video"])
+    require(video.name == meta["video"] and video.stem == slug and video.suffix in MEDIA, f"Invalid video in {path}")
+    for name in ("title", "feature", "verifiedBy"):
+        require(isinstance(meta[name], str) and meta[name].strip(), f"Missing {name}: {path}")
+    for name in ("steps", "stories", "cardIds"):
+        require(isinstance(meta[name], list) and all(isinstance(x, str) and x.strip() for x in meta[name]),
+                f"Invalid {name}: {path}")
+    require(len(meta["steps"]) >= 2, f"Expected recorded steps and result: {path}")
+    for text in [meta[name] for name in TEXT_FIELDS] + meta["steps"]:
+        require(plain(text) == text, f"Use plain text (no curly quotes, dashes or arrows): {path}: {text!r}")
+    require(datetime.fromisoformat(meta["recordedAt"].replace("Z", "+00:00")).tzinfo, f"Missing time zone: {path}")
+    media = local(path.parent / video, path.parent)
+    require(digest(media) == meta["sha256"], f"Hash mismatch: {media}")
+    with media.open("rb") as stream:
+        head = stream.read(64)
+    require((video.suffix == ".webm" and head.startswith(bytes.fromhex("1a45dfa3")) and b"webm" in head)
+            or (video.suffix == ".mp4" and head[4:8] == b"ftyp"), f"Wrong media format: {media}")
+    if decode:
+        probe(media)
+
+
+def too_fast(path, meta):
+    """Seconds per step when the recording runs under PACE, else None. Decodes the video."""
+    seconds = meta.get("durationSeconds") or duration(path.parent / meta["video"])
+    per_step = seconds / len(meta["steps"])
+    return round(per_step, 1) if per_step < PACE else None
+
+
+def inventory(root, decode=False, pace=None):
+    directory = local(root / ".demos", root)
+    rows = []
+    accounted = set()
+    for path in sorted(directory.glob("*/*.demo.json")):
+        local(path, directory)
+        meta = json.loads(path.read_text(encoding="utf-8-sig"))
+        check(path, meta, decode)
+        if pace is not None:
+            fast = too_fast(path, meta)
+            if fast is not None:
+                pace.append((path.relative_to(root).as_posix(), fast))
+        accounted.add(path.parent / meta["video"])
+        rows.append(meta)
+    for path in directory.glob("*/*"):
+        if path.suffix.lower() in MEDIA:
+            require(path in accounted, f"Video missing its demo record: {path}")
+    return rows
+
+
+def atomically_write(path, text):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent,
+                                     prefix=".publishing-", delete=False) as temp:
+        temp.write(text)
+    try:
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+
+
+def index(root):
+    rows = inventory(root)
+    directory = root / ".demos"
+    directory.mkdir(exist_ok=True)
+    lines = ["# Feature demos", "", f"{len(rows)} verified recordings grouped by the role used in the video.", ""]
+    lines += ["[Browse and play the video library](index.html)", ""]
+    if (directory / "coverage.json").exists():
+        lines += ["[Full story and role inventory](coverage.json)", ""]
+    if (directory / "COVERAGE.md").exists():
+        lines += ["[Story and role coverage](COVERAGE.md)", ""]
+    role = None
+    for row in rows:
+        if role != row["role"]:
+            role = row["role"]
+            lines += ["## " + role.replace("-", " ").title(), ""]
+        title = row["title"].replace("[", "\\[").replace("]", "\\]").replace("\n", " ")
+        lines += [f"- [{title}]({role}/{row['video']})  /  [Steps and verification]({role}/{Path(row['video']).stem}.demo.json)"]
+        lines += [""]
+    atomically_write(local(directory / "README.md", directory), "\n".join(lines))
+    template = Path(__file__).with_name("gallery.html").read_text(encoding="utf-8")
+    data = json.dumps(rows, ensure_ascii=True).replace("<", "\\u003c")
+    atomically_write(local(directory / "index.html", directory), template.replace("DEMO_CATALOG_JSON", data))
+
+
+def publish(root, args, source):
+    role, slug = safe_slug(args.role), safe_slug(args.slug)
+    require(source.is_file() and source.suffix.lower() in MEDIA, "Supply a WebM or MP4 recording.")
+    folder = local(root / ".demos" / role, root)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = local(folder / (slug + ".demo.json"), folder)
+    video = local(folder / (slug + source.suffix.lower()), folder)
+    meta = dict(schemaVersion=1, title=plain(args.title), role=role, video=video.name, feature=plain(args.feature),
+                recordedAt=datetime.now(timezone.utc).isoformat(), sha256=digest(source),
+                verifiedBy=plain(args.verified_by), stories=args.story, steps=[plain(x) for x in args.step],
+                cardIds=args.card)
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".publishing-") as tmp:
+        staged = Path(tmp) / video.name
+        shutil.copyfile(source, staged)
+        require(digest(staged) == meta["sha256"], "Source changed during capture.")
+        probe(staged)
+        seconds = duration(staged)
+        floor = args.min_seconds_per_step * len(meta["steps"])
+        require(seconds >= floor, f"Too fast to follow: {seconds:.1f} s for {len(meta['steps'])} steps. "
+                f"Hold each step at least {args.min_seconds_per_step:g} s (before, action, result).")
+        meta["durationSeconds"] = round(seconds, 1)
+        # Exclusive links make retakes and concurrent publishers unable to overwrite an existing clip.
+        require(not path.exists(), f"Demo already published: {path}")
+        os.link(staged, video)
+        try:
+            check(path, meta)
+            candidate = Path(tmp) / path.name
+            candidate.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.link(candidate, path)
+        except BaseException:
+            video.unlink(missing_ok=True)
+            raise
+    print(path.relative_to(root))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("index")
+    verify = commands.add_parser("verify")
+    verify.add_argument("--decode", action="store_true")
+    verify.add_argument("--pace", action="store_true",
+                        help=f"list recordings under {PACE:g} s a step (they need a paced retake)")
+    verify.add_argument("--strict-pace", action="store_true", help="fail when any recording is under pace")
+    for name in ("record", "publish"):
+        cmd = commands.add_parser(name)
+        for arg in ("role", "slug", "title", "feature", "verified-by"):
+            cmd.add_argument("--" + arg, required=True)
+        for arg in ("step", "story", "card"):
+            cmd.add_argument("--" + arg, action="append", default=[], required=arg == "step")
+        cmd.add_argument("--min-seconds-per-step", type=float, default=PACE)
+        if name == "publish":
+            cmd.add_argument("--source", type=Path, required=True)
+        else:
+            cmd.add_argument("recipe", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    root = args.root.resolve(strict=True)
+    if args.action == "index":
+        index(root)
+    elif args.action == "verify":
+        fast = [] if (args.pace or args.strict_pace) else None
+        rows = inventory(root, args.decode, fast)
+        print(f"{len(rows)} verified recordings")
+        if fast:
+            print(f"{len(fast)} play faster than {PACE:g} s a step and need a paced retake:")
+            for rel, per_step in fast:
+                print(f"  {per_step:4.1f} s/step  {rel}")
+            if args.strict_pace:
+                sys.exit(1)
+    elif args.action == "publish":
+        publish(root, args, args.source)
+    else:
+        recipe = args.recipe[1:] if args.recipe[:1] == ["--"] else args.recipe
+        require(recipe, "Supply a recording recipe after --")
+        with tempfile.TemporaryDirectory(prefix="feature-demo-") as tmp:
+            source = Path(tmp) / "capture.webm"
+            subprocess.run(recipe, cwd=root, env={**os.environ, "FEATURE_DEMO_VIDEO": str(source)}, check=True)
+            publish(root, args, source)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, OSError, ImportError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))
+
