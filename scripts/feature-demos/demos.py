@@ -111,6 +111,9 @@ def check(path, meta, decode=False):
     for text in [meta[name] for name in TEXT_FIELDS] + meta["steps"]:
         require(plain(text) == text, f"Use plain text (no curly quotes, dashes or arrows): {path}: {text!r}")
     require(datetime.fromisoformat(meta["recordedAt"].replace("Z", "+00:00")).tzinfo, f"Missing time zone: {path}")
+    if "replaces" in meta:
+        require(isinstance(meta["replaces"], dict) and re.fullmatch(r"[0-9a-f]{64}", str(meta["replaces"].get("sha256"))),
+                f"Invalid replaces: {path}")
     media = local(path.parent / video, path.parent)
     require(digest(media) == meta["sha256"], f"Hash mismatch: {media}")
     with media.open("rb") as stream:
@@ -182,6 +185,37 @@ def index(root):
     atomically_write(local(directory / "index.html", directory), template.replace("DEMO_CATALOG_JSON", data))
 
 
+def retired_dir(root):
+    """Where a retake files the clip it replaces: inside the git directory, so it is never committed,
+    formatted or synced, and stays recoverable. Outside git, a .demos-retired folder beside .demos."""
+    git = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=root, capture_output=True, text=True)
+    return Path(git.stdout.strip()) / "feature-demos-retired" if git.returncode == 0 else root / ".demos-retired"
+
+
+def retire(root, folder, path, slug, expected):
+    """Move the published pair aside for a retake. Refuses when the clip is not the one the retake replaces."""
+    require(path.exists(), f"Nothing to replace: {path}")
+    old = json.loads(path.read_text(encoding="utf-8-sig"))
+    require(old.get("sha256") == expected,
+            f"{path} changed since the retake started: it holds {str(old.get('sha256'))[:12]}, not {expected[:12]}")
+    shelf = retired_dir(root) / path.parent.name
+    shelf.mkdir(parents=True, exist_ok=True)
+    stamp = re.sub(r"[^0-9]", "", old["recordedAt"])[:14]
+    video = local(folder / old["video"], folder)
+    moves = [(video, shelf / f"{slug}.{stamp}{video.suffix}"), (path, shelf / f"{slug}.{stamp}.demo.json")]
+    require(not any(dst.exists() for _, dst in moves), f"Already retired: {moves[1][1]}")
+    done = []
+    try:
+        for src, dst in moves:
+            shutil.move(src, dst)
+            done.append((src, dst))
+    except BaseException:
+        for src, dst in reversed(done):
+            shutil.move(dst, src)
+        raise
+    return old, done
+
+
 def publish(root, args, source):
     role, slug = safe_slug(args.role), safe_slug(args.slug)
     require(source.is_file() and source.suffix.lower() in MEDIA, "Supply a WebM or MP4 recording.")
@@ -203,18 +237,29 @@ def publish(root, args, source):
         require(seconds >= floor, f"Too fast to follow: {seconds:.1f} s for {len(meta['steps'])} steps. "
                 f"Hold each step at least {args.min_seconds_per_step:g} s (before, action, result).")
         meta["durationSeconds"] = round(seconds, 1)
-        # Exclusive links make retakes and concurrent publishers unable to overwrite an existing clip.
-        require(not path.exists(), f"Demo already published: {path}")
-        os.link(staged, video)
+        # Exclusive links make concurrent publishers unable to overwrite an existing clip. A retake names
+        # the clip it replaces by hash (--replaces), so it can only swap out the clip it was started for.
+        moved = []
+        if args.replaces:
+            old, moved = retire(root, folder, path, slug, args.replaces)
+            meta["replaces"] = {key: old[key] for key in ("sha256", "recordedAt", "durationSeconds") if key in old}
+        else:
+            require(not path.exists(), f"Demo already published: {path}")
         try:
-            check(path, meta)
-            candidate = Path(tmp) / path.name
-            candidate.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            os.link(candidate, path)
+            os.link(staged, video)
+            try:
+                check(path, meta)
+                candidate = Path(tmp) / path.name
+                candidate.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                os.link(candidate, path)
+            except BaseException:
+                video.unlink(missing_ok=True)
+                raise
         except BaseException:
-            video.unlink(missing_ok=True)
+            for src, dst in reversed(moved):
+                shutil.move(dst, src)
             raise
-    print(path.relative_to(root))
+    print(path.relative_to(root) if not moved else f"{path.relative_to(root)} (replaced; the earlier take is in {moved[0][1].parent})")
 
 
 def main():
@@ -234,6 +279,8 @@ def main():
         for arg in ("step", "story", "card"):
             cmd.add_argument("--" + arg, action="append", default=[], required=arg == "step")
         cmd.add_argument("--min-seconds-per-step", type=float, default=PACE)
+        cmd.add_argument("--replaces", metavar="SHA256",
+                         help="retake: replace the published clip with this hash; the earlier take is kept aside")
         if name == "publish":
             cmd.add_argument("--source", type=Path, required=True)
         else:

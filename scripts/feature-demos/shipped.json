@@ -1,6 +1,7 @@
 {
  ".agents/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
+  "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".claude/agents/feature-demo-recorder/AGENT.md": [
@@ -13,6 +14,7 @@
  ],
  ".claude/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
+  "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".claude/system_docs/feature_demos/ARCHITECTURE.md": [
@@ -27,7 +29,8 @@
  ],
  ".claude/system_docs/feature_demos/USAGE_GUIDE.md": [
   "6d7f349450012dfc27338b16fd3c51d0252ae2036186c933977ffe74cf6779b8",
-  "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c"
+  "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c",
+  "e071ea376788def1f8653d8c32a92400aa5bc711ba3b4adf72e64864212b5b7f"
  ],
  ".codex/agents/feature-demo-recorder.toml": [
   "59fcef3440fee610231989c50534d58377fdf286b53a1a6a35a11f4a0b716c84",
@@ -43,6 +46,7 @@
  ],
  ".codex/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
+  "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".codex/system_docs/feature_demos/ARCHITECTURE.md": [
@@ -57,17 +61,20 @@
  ],
  ".codex/system_docs/feature_demos/USAGE_GUIDE.md": [
   "6d7f349450012dfc27338b16fd3c51d0252ae2036186c933977ffe74cf6779b8",
-  "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c"
+  "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c",
+  "e071ea376788def1f8653d8c32a92400aa5bc711ba3b4adf72e64864212b5b7f"
  ],
  "scripts/feature-demos/README.md": [
   "745d842d526f254839466e965a62303edb802bf5422b0c2d877bdbffaeab6676",
-  "7cab5fc27effd772e47d394f52af6f0ebbfc3f9db10deb1dfc6b5e32e44031b3"
+  "7cab5fc27effd772e47d394f52af6f0ebbfc3f9db10deb1dfc6b5e32e44031b3",
+  "f9cae2a609ff66a8671115821634047c97fab63a4947b9df4041ca3fa38c4a45"
  ],
  "scripts/feature-demos/closeout.py": [
   "a6de9de58dcf9f70ab144e80133ab914c89a8648a0ca7636f49b215cb7604237"
  ],
  "scripts/feature-demos/demos.py": [
   "0d278ff2ff2869fdb44db204584ac40a3803a4905c7a100a11a706f6f82fbbbc",
+  "770ddf254a0ca415e2b48a57929dad675c71fa9305acfd4f16b9acee16eef5d3",
   "99eaa2faf2096deaf492a53f30059b6edf2f08bab3e85afc85b3b489884fe15d"
  ],
  "scripts/feature-demos/gallery.html": [
@@ -82,13 +89,16 @@
  ],
  "scripts/feature-demos/pacing.d.mts": [
   "0bea29bbc6a4d21a8ec3035a1e244db10448def6e0b2a078196f5bb5d921976c",
+  "de259ad84dfe37acf75e32d069591c8e7e1fadab46bb277d206cc9a544bda684",
   "e0da682bae8d740d4df4560127a1eccba73f5bb9c147461cf142ca7ce7f03211"
  ],
  "scripts/feature-demos/pacing.mjs": [
   "8dd1f7fd5a22d193e95238a21ae14532f9e1b39c39a2e5f38898a0d9beddd512",
-  "981f008b93acd2da14bb09abdf0cbd43ff4b3baf5eb55cbd33e70e77d67bdcfe"
+  "981f008b93acd2da14bb09abdf0cbd43ff4b3baf5eb55cbd33e70e77d67bdcfe",
+  "d2375ee71f855362c23708ce96f0598a3097061e6118d7be75c429dc8b0c33a8"
  ],
  "scripts/feature-demos/test_demos.py": [
+  "0f8240dea24fb5cc3b94a2662125a60f1c8484f2174cb68d69e3d8218d4fde57",
   "bc3feb74353f66c5fafc0672b9f3496ed0aaba013930b4ed137556efc8841be8",
   "e9ddc26c8219fa61a43ae85dd423fd539f7eb63e236dddc97d2311b1d5fb545a"
  ]

@@ -153,6 +153,21 @@ class FeatureDemoTests(unittest.TestCase):
             self.assertEqual(ok.returncode, 0, ok.stderr)
             meta = json.loads((Path(scratch) / ".demos/office/slow.demo.json").read_text())
             self.assertEqual(meta["durationSeconds"], 3.0)
+            # A retake must name the clip it replaces; a stale or missing hash changes nothing.
+            again = base + ["--slug", "slow", "--min-seconds-per-step", "1"]
+            self.assertIn("already published", subprocess.run(again, capture_output=True, text=True).stderr)
+            stale = subprocess.run(again + ["--replaces", "0" * 64], capture_output=True, text=True)
+            self.assertIn("changed since the retake started", stale.stderr)
+            retake = subprocess.run(again + ["--replaces", meta["sha256"]], capture_output=True, text=True)
+            self.assertEqual(retake.returncode, 0, retake.stderr)
+            new = json.loads((Path(scratch) / ".demos/office/slow.demo.json").read_text())
+            self.assertEqual(new["replaces"]["sha256"], meta["sha256"])
+            self.assertEqual(new["replaces"]["recordedAt"], meta["recordedAt"])
+            shelf = sorted(p.name for p in (Path(scratch) / ".demos-retired/office").iterdir())
+            self.assertEqual(len(shelf), 2)
+            self.assertTrue(all(name.startswith("slow.") for name in shelf))
+            self.assertEqual(sorted(p.name for p in (Path(scratch) / ".demos/office").iterdir()),
+                             ["slow.demo.json", "slow.webm"])
 
 
 if __name__ == "__main__":

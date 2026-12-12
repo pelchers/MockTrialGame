@@ -5,6 +5,7 @@ export declare const PACE: {
   before: number;
   after: number;
   final: number;
+  beat: number;
   slowMo: number;
   typeDelay: number;
 };
@@ -21,3 +22,5 @@ export declare function pacedStep(
   total?: number,
 ): (text: string, action: () => Promise<void>) => Promise<void>;
 export declare function typeVisibly(locator: Locator, text: string): Promise<void>;
+export declare function waitingFor<T>(page: Page, text: string, work: () => Promise<T>): Promise<T>;
+export declare function beat(page: Page): Promise<void>;
