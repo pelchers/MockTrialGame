@@ -22,6 +22,10 @@ PACE = 4.0
 PLAIN = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
          "\u2192": ">", "\u2190": "<", "\u00d7": "x", "\u2026": "...", "\u00a0": " ", "\u202f": " "}
 TEXT_FIELDS = ("title", "feature", "verifiedBy")
+# A narrated clip says its title and steps out loud. spoken.json lists what must not be said (test-script
+# words, pixel sizes, sales talk); pacing.mjs reads the same file before a narrated take speaks a line.
+SPOKEN = json.loads(Path(__file__).with_name("spoken.json").read_text(encoding="utf-8"))
+TELLS = [(tell["id"], re.compile(tell["pattern"], re.I), tell["say"]) for tell in SPOKEN["tells"]]
 
 
 def require(value, message):
@@ -44,6 +48,19 @@ def plain(text):
     for bad, good in PLAIN.items():
         text = text.replace(bad, good)
     return text
+
+
+def spoken_tells(text):
+    """(word, what to say instead) for each word a narrated demo must not say. Quoted labels are skipped."""
+    heard = re.sub(r'"[^"]*"', " ", plain(text))
+    return [(match.group(0), say) for _, pattern, say in TELLS for match in pattern.finditer(heard)]
+
+
+def sayable(meta, where):
+    """A narrated record's title and steps are heard, so they must read as plain speech."""
+    for text in [meta["title"]] + meta["steps"]:
+        for word, say in spoken_tells(text)[:1]:
+            raise ValueError(f"A narrated demo says {word!r} in {text!r}. {say} ({where})")
 
 
 def digest(path):
@@ -118,6 +135,7 @@ def check(path, meta, decode=False):
         narration = meta["narration"]
         require(isinstance(narration, dict) and all(isinstance(narration.get(key), str) and narration[key].strip()
                                                     for key in ("engine", "voice")), f"Invalid narration: {path}")
+        sayable(meta, path)
     if "chapters" in meta:
         chapters = meta["chapters"]
         require(isinstance(chapters, list) and len(chapters) == len(meta["steps"])
@@ -247,6 +265,7 @@ def publish(root, args, source):
         engine, _, voice = args.narration.partition(":")
         require(engine and voice, "Name the voice as engine:voice, for example kokoro:af_heart")
         meta["narration"] = {"engine": engine, "voice": voice, "captions": "bottom center, under the screen"}
+        sayable(meta, "publish")  # Before the earlier take is moved to the shelf.
     if args.chapter:
         meta["chapters"] = [round(at, 2) for at in args.chapter]
     with tempfile.TemporaryDirectory(dir=folder, prefix=".publishing-") as tmp:

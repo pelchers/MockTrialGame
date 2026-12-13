@@ -11,7 +11,9 @@
 //
 // A narrated recording (startTimeline, with narration.mjs) draws no caption on the page: it writes a
 // timeline instead, and video/render.mjs cuts the published MP4 with the captions in a band at the
-// bottom center and each step spoken by a local voice (narrate.py).
+// bottom center and each step spoken by a local voice (narrate.py). Its lines are said out loud, so a
+// narrated take refuses test-script words and sales talk (spoken.json) before it speaks or films them.
+import { readFileSync } from 'node:fs';
 
 /**
  * Milliseconds. `before` shows the starting state, `after` the result, `beat` a filled form before it
@@ -30,6 +32,39 @@ export const PACE = {
 };
 
 const HOST = 'cdp-demo-caption';
+
+// One list for the recorder and the publisher (demos.py reads the same file).
+const SPOKEN = JSON.parse(readFileSync(new URL('./spoken.json', import.meta.url), 'utf-8'));
+const TELLS = SPOKEN.tells.map((tell) => ({ ...tell, re: new RegExp(tell.pattern, 'gi') }));
+
+/**
+ * The words in `text` a narrated demo must not say, each with what to say instead. Words inside
+ * straight double quotes are skipped, so an on-screen label can still be named: Press "Verify".
+ */
+export function spokenTells(text) {
+  const heard = String(text)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/"[^"]*"/g, ' ');
+  return TELLS.flatMap((tell) =>
+    [...heard.matchAll(tell.re)].map((match) => ({ id: tell.id, word: match[0], say: tell.say })),
+  );
+}
+
+/**
+ * Throws before a narrated take speaks or shows a line that reads like a test script. Returns the line
+ * with straight quotes, as the publisher stores it, so the band under the video matches the record.
+ */
+function sayable(text) {
+  const [tell] = spokenTells(text);
+  if (tell)
+    throw new Error(
+      `A narrated demo would say "${tell.word}" in "${text}". ${tell.say} (spoken.json: ${tell.id})`,
+    );
+  return String(text)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"');
+}
 
 // A narrated recording keeps its captions out of the page: the cut (video/render.mjs) draws them in a
 // band at the bottom center, under the screen, where they cannot cover the app's own bars and toasts.
@@ -85,13 +120,14 @@ async function holdFor(page, timeline, start, speech) {
 export async function opening(page, text) {
   const timeline = TIMELINES.get(page);
   if (!timeline) return page.waitForTimeout(PACE.before);
+  const line = text ? sayable(text) : '';
   const start = since(timeline);
   const speech =
-    timeline.narrator && text ? timeline.narrator.say(text, `${timeline.take}-intro`) : null;
+    timeline.narrator && line ? timeline.narrator.say(line, `${timeline.take}-intro`) : null;
   speech?.catch(() => {});
   await page.waitForTimeout(PACE.before);
   const voice = await holdFor(page, timeline, start, speech);
-  timeline.intro = { text: text ?? '', start, end: since(timeline), voice };
+  timeline.intro = { text: line, start, end: since(timeline), voice };
 }
 
 /**
@@ -190,7 +226,7 @@ async function setNote(page, text) {
 export async function waitingFor(page, text, work) {
   const timeline = TIMELINES.get(page);
   if (timeline) {
-    const note = { text: 'Waiting: ' + text, start: since(timeline), end: null };
+    const note = { text: 'Waiting: ' + sayable(text), start: since(timeline), end: null };
     timeline.notes.push(note);
     try {
       return await work();
@@ -235,10 +271,11 @@ export function pacedStep(page, steps, total) {
   return async (text, action) => {
     const index = steps.length + 1;
     const timeline = TIMELINES.get(page);
+    const line = timeline ? sayable(text) : text;
     const start = timeline ? since(timeline) : 0;
     // The voice renders while the screen holds, so it is ready long before the step ends.
     const speech = timeline?.narrator?.say(
-      text,
+      line,
       `${timeline.take}-step-${String(index).padStart(2, '0')}`,
     );
     speech?.catch(() => {}); // A failed action must not leave the voice's rejection unhandled.
@@ -249,9 +286,9 @@ export function pacedStep(page, steps, total) {
     await page.waitForTimeout(PACE.after);
     if (timeline) {
       const voice = await holdFor(page, timeline, start, speech);
-      timeline.steps.push({ index, total, text, start, end: since(timeline), voice });
+      timeline.steps.push({ index, total, text: line, start, end: since(timeline), voice });
     }
-    steps.push(text);
+    steps.push(line);
   };
 }
 

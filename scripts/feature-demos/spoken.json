@@ -1,0 +1,49 @@
+{
+  "about": "Words a narrated demo must not say (record-feature-demo). The voice reads every step out loud, and test-script words, pixel sizes and sales talk sound machine-written when heard. pacing.mjs refuses a line before a narrated take speaks it, and demos.py refuses a narrated record whose title or steps use one. Words inside straight double quotes are skipped, so an on-screen label can still be named: Press \"Verify\". Product words stay allowed even where a test uses them too: a car's inspection is a board stage, so inspect is not listed. Patterns are read by Python and JavaScript alike, case ignored: keep to (?:), \\b, \\d, \\s and \\w.",
+  "tells": [
+    {
+      "id": "test-script",
+      "pattern": "\\b(?:verif(?:y|ies|ied|ying)|assert\\w*|fixtures?|seeded|stand-ins?|e2e|viewports?|screencast|selectors?|locators?|payloads?|endpoints?|localhost|unrecorded|the worker)\\b",
+      "say": "That is test-script language. Say what the viewer sees happen, for example: The list shows it again.",
+      "example": "Archive the fixture location and verify it disappears."
+    },
+    {
+      "id": "pixel-size",
+      "pattern": "\\b\\d{3,4}\\s*(?:by|x)\\s*\\d{3,4}\\b",
+      "say": "Say on a phone or on a laptop, not the screen size in pixels.",
+      "example": "Check the homepage at 375 by 812."
+    },
+    {
+      "id": "test-outcome",
+      "pattern": "\\b(?:as expected|expected (?:result|state|outcome)|successfully|available actions|confirmed destination|ensures?|in order to)\\b",
+      "say": "Name the result itself, for example: The card lands in Clean-up.",
+      "example": "Move the car and read the confirmed destination."
+    },
+    {
+      "id": "sales-talk",
+      "pattern": "\\b(?:seamless(?:ly)?|effortless(?:ly)?|robust|leverag\\w*|streamlin\\w*|utiliz\\w*|empower\\w*|elevat\\w*|unlock\\w*|delv\\w*|dive into|showcas\\w*|harness\\w*|cutting-edge|game-changer|intuitive(?:ly)?|powerful|with ease|a breeze|hassle-free)\\b",
+      "say": "That is sales talk. Say what happens on the screen.",
+      "example": "Seamlessly add a car in seconds."
+    },
+    {
+      "id": "voiceover-filler",
+      "pattern": "\\b(?:let's|let us|as you can see|here we|watch as|go ahead and|simply|easily)\\b",
+      "say": "Filler. Cut it, the screen already shows it.",
+      "example": "As you can see, the car is now on the board."
+    },
+    {
+      "id": "navigate",
+      "pattern": "\\bnavigat\\w*",
+      "say": "Say go to, open or tap.",
+      "example": "Open Board from the bottom navigation."
+    }
+  ],
+  "clean": [
+    "Signed in as the owner, we will add a storage location, change its hours and archive it.",
+    "Tap Board in the bottom bar. The Board tab lights up.",
+    "Open the rule's history for the Fiat. It ran, and Sam and Riley got the notice.",
+    "Press \"Verify\" to finish signing in.",
+    "Waiting: sending the notices to Sam and Riley",
+    "Move the car into Inspection. The technician inspects it there."
+  ]
+}

@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 
 from closeout import run
-from demos import check, plain, safe_slug
+from demos import SPOKEN, check, plain, safe_slug, spoken_tells
 from install import HOOK, hooks
 
 
@@ -182,6 +183,16 @@ class FeatureDemoTests(unittest.TestCase):
             # Three takes, all retired within a second or two, each keep their own pair on the shelf.
             shelf = sorted(p.name for p in (Path(scratch) / ".demos-retired/office").iterdir())
             self.assertEqual(len(shelf), 4, shelf)
+            # A narrated clip is heard: a test-script word is refused before the current clip is shelved.
+            loud = narrated[:]
+            loud[loud.index("--replaces") + 1] = meta["sha256"]
+            heard = subprocess.run(loud + ["--title", "Verify the example", "--chapter", "0.5", "--chapter", "1.25"],
+                                   capture_output=True, text=True)
+            self.assertNotEqual(heard.returncode, 0)
+            self.assertIn("A narrated demo says 'Verify'", heard.stderr)
+            self.assertEqual(len(list((Path(scratch) / ".demos-retired/office").iterdir())), 4)
+            self.assertEqual(json.loads((Path(scratch) / ".demos/office/slow.demo.json").read_text())["sha256"],
+                             meta["sha256"])
 
     def test_narrated_fields(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -198,6 +209,47 @@ class FeatureDemoTests(unittest.TestCase):
                     check(role / "trip.demo.json", dict(data, chapters=bad))
             with self.assertRaisesRegex(ValueError, "Invalid narration"):
                 check(role / "trip.demo.json", dict(data, narration={"engine": "kokoro"}))
+
+    def test_narrated_lines_read_as_speech(self):
+        for tell in SPOKEN["tells"]:
+            self.assertTrue(spoken_tells(tell["example"]), tell["id"])
+        for line in SPOKEN["clean"]:
+            self.assertEqual(spoken_tells(line), [], line)
+        self.assertEqual(spoken_tells("Open the list at 1440 by 900 and verify it.")[0][0], "verify")
+        with tempfile.TemporaryDirectory() as scratch:
+            role = Path(scratch) / "office"
+            role.mkdir()
+            (role / "trip.mp4").write_bytes(b"\0\0\0\x18ftypisom")
+            data = dict(schemaVersion=1, role="office", video="trip.mp4", feature="Travel", title="Trip",
+                        steps=["Open the trip.", "Verify the total."], stories=[], cardIds=[],
+                        recordedAt="2026-01-01T00:00:00Z", verifiedBy="test",
+                        sha256=hashlib.sha256(b"\0\0\0\x18ftypisom").hexdigest())
+            check(role / "trip.demo.json", data)  # A silent clip is read, not heard.
+            with self.assertRaisesRegex(ValueError, "A narrated demo says 'Verify'"):
+                check(role / "trip.demo.json", dict(data, narration={"engine": "kokoro", "voice": "af_heart"}))
+            check(role / "trip.demo.json", dict(data, narration={"engine": "kokoro", "voice": "af_heart"},
+                                                steps=["Open the trip.", 'Press "Verify". The total matches.']))
+
+    def test_voice_hears_the_line_it_was_sent(self):
+        try:
+            import kokoro  # noqa: F401
+            import soundfile  # noqa: F401
+        except ImportError:
+            self.skipTest("The Kokoro voice is not installed")
+        text = "Open the salesperson\u2019s menu. They can\u2019t sign in."
+        raw = json.dumps({"id": 1, "name": "raw.wav", "text": text}, ensure_ascii=False)
+        escaped = json.dumps({"id": 2, "name": "escaped.wav", "text": text})
+        with tempfile.TemporaryDirectory() as scratch:
+            env = {key: value for key, value in os.environ.items() if key != "PYTHONIOENCODING"}
+            served = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("narrate.py")), "serve",
+                                     "--out", scratch], input=(raw + "\n" + escaped + "\n").encode("utf-8"),
+                                    capture_output=True, timeout=300, env=env)
+            replies = [json.loads(line) for line in served.stdout.decode("utf-8").splitlines() if line.strip()]
+            if not replies:
+                self.skipTest("The Kokoro model is not on this machine (narrate.py fetch)")
+            self.assertTrue(replies[0]["ready"])
+            self.assertEqual([reply.get("text") for reply in replies[1:]], [text, text], served.stderr[-400:])
+            self.assertEqual(replies[1]["seconds"], replies[2]["seconds"])
 
     def test_voice_refuses_bad_input_before_loading_the_model(self):
         from narrate import load

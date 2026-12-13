@@ -59,6 +59,10 @@ def load(voice, offline=True):
 
 
 def serve(args, out):
+    # On Windows stdin is read in the console code page, so a curly apostrophe sent as UTF-8 arrived as
+    # three characters and the voice spoke them ("salesperson a euro ... s menu"). Read UTF-8, and echo
+    # the text back so the recorder can refuse a line that changed on the way (narration.mjs).
+    sys.stdin.reconfigure(encoding="utf-8")
     say = load(args.voice)
     folder = args.out.resolve()
     reply({"ready": True, "engine": "kokoro", "model": MODEL, "voice": args.voice}, out)
@@ -72,8 +76,9 @@ def serve(args, out):
             if not name.endswith(".wav") or name != request["name"]:
                 raise ValueError(f"Expected a plain .wav file name, not {request['name']!r}")
             path = folder / name
-            reply({"id": request.get("id"), "file": str(path), "seconds": say(str(request["text"]), path,
-                                                                             float(request.get("speed", args.speed)))}, out)
+            text = str(request["text"])
+            seconds = say(text, path, float(request.get("speed", args.speed)))
+            reply({"id": request.get("id"), "file": str(path), "seconds": seconds, "text": text}, out)
         except Exception as exc:  # One bad caption fails its own request, not the recording's voice.
             reply({"id": request.get("id"), "error": str(exc)}, out)
 

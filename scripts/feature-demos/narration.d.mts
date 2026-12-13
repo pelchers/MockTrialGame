@@ -11,3 +11,5 @@ export declare function startNarrator(options: {
   voice?: string;
   python?: string;
 }): Promise<Narrator>;
+/** JSON with every non-ASCII character escaped, safe for a stdin read in any code page. */
+export declare function asciiJson(value: unknown): string;

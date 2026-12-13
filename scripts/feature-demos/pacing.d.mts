@@ -67,3 +67,5 @@ export declare function startTimeline(
 ): unknown;
 export declare function stopTimeline(page: Page): Timeline;
 export declare function opening(page: Page, text?: string): Promise<void>;
+/** Words a narrated demo must not say (spoken.json), each with what to say instead. */
+export declare function spokenTells(text: string): { id: string; word: string; say: string }[];
