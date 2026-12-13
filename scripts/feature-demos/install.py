@@ -35,7 +35,11 @@ def released():
 
 
 def files():
-    yield from ("scripts/feature-demos/" + name for name in ("demos.py", "closeout.py", "install.py", "README.md", "test_demos.py", "gallery.html", "pacing.mjs", "pacing.d.mts", "shipped.json"))
+    yield from ("scripts/feature-demos/" + name for name in ("demos.py", "closeout.py", "install.py", "README.md", "test_demos.py", "gallery.html", "pacing.mjs", "pacing.d.mts", "shipped.json",
+                                                             "narrate.py", "narration.mjs", "narration.d.mts"))
+    # The narrated cut (Remotion). Its node_modules stay out: run `npm ci` in that folder once per machine.
+    yield from ("scripts/feature-demos/video/" + name for name in (".gitignore", "package.json", "package-lock.json", "render.mjs", "cut.mjs", "cut.test.mjs",
+                                                                   "src/index.ts", "src/Root.tsx", "src/FeatureDemo.tsx", "src/types.ts"))
     yield f".agents/skills/{NAME}/SKILL.md"
     yield ".codex/agents/feature-demo-recorder.toml"
     for provider in (".claude", ".codex"):

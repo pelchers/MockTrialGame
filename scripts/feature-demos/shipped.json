@@ -2,11 +2,13 @@
  ".agents/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
   "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
+  "75a0877747890e7241c96e44b47727ba470534bb4ac3dd0e402746468c77de8f",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".claude/agents/feature-demo-recorder/AGENT.md": [
   "a46416484bb1f2e9558000fa8048030d3d3a17e44ba761a0ca428919e9bdb181",
-  "fb0724644f4b1a08798f69235cfebae9d734abdc27c39335e5345e49d8eda712"
+  "fb0724644f4b1a08798f69235cfebae9d734abdc27c39335e5345e49d8eda712",
+  "fca95552e3d4a202f047c68145fbe56288d9f80a0e3258009bcee05d6e715f90"
  ],
  ".claude/commands/record-feature-demo.md": [
   "6f72b7072e0f97c44569084f2ff48774e0dcb5fffedd969cd862252aa9cecd08",
@@ -15,9 +17,11 @@
  ".claude/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
   "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
+  "75a0877747890e7241c96e44b47727ba470534bb4ac3dd0e402746468c77de8f",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".claude/system_docs/feature_demos/ARCHITECTURE.md": [
+  "4c42ab862cb51005474bc5f6ddd907635304d608d0ffff16564805b918938b83",
   "58da6e5d012f92c6ce315bdb99d9a23875547fc99761159074dd3b716163aa1b",
   "af4dcd5ca4ec644e3faad9e922f88078217a6a6cce1c2ed36579819af91c2ae2"
  ],
@@ -29,16 +33,19 @@
  ],
  ".claude/system_docs/feature_demos/USAGE_GUIDE.md": [
   "6d7f349450012dfc27338b16fd3c51d0252ae2036186c933977ffe74cf6779b8",
+  "79fd24563618c84940b17bd1db8440edefdfeaa25bdaf3904e1170f67f86f277",
   "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c",
   "e071ea376788def1f8653d8c32a92400aa5bc711ba3b4adf72e64864212b5b7f"
  ],
  ".codex/agents/feature-demo-recorder.toml": [
+  "523ddb390bef954d4b2479eb2f912a3c6d9917628553b8dbfeae60c91ff273c4",
   "59fcef3440fee610231989c50534d58377fdf286b53a1a6a35a11f4a0b716c84",
   "8fc5479a0c52afbeef48c5dac820ecfc6b7d6b5de08ac2bf9cf66e08c818e00b"
  ],
  ".codex/agents/feature-demo-recorder/AGENT.md": [
   "a46416484bb1f2e9558000fa8048030d3d3a17e44ba761a0ca428919e9bdb181",
-  "fb0724644f4b1a08798f69235cfebae9d734abdc27c39335e5345e49d8eda712"
+  "fb0724644f4b1a08798f69235cfebae9d734abdc27c39335e5345e49d8eda712",
+  "fca95552e3d4a202f047c68145fbe56288d9f80a0e3258009bcee05d6e715f90"
  ],
  ".codex/commands/record-feature-demo.md": [
   "6f72b7072e0f97c44569084f2ff48774e0dcb5fffedd969cd862252aa9cecd08",
@@ -47,9 +54,11 @@
  ".codex/skills/record-feature-demo/SKILL.md": [
   "5146fdd34001f497dd951aba723cc655090d0562f40d4f3f13b6056e9cf5c42f",
   "51d1ca4d129d68ffe577aecb4da7a3615c70d3ea5d0b5e144c609202275bb3d7",
+  "75a0877747890e7241c96e44b47727ba470534bb4ac3dd0e402746468c77de8f",
   "fcc22ae8ebe59e756e66ae268f75dec3ec9d3ca27daccd400fe417bc8c958f5c"
  ],
  ".codex/system_docs/feature_demos/ARCHITECTURE.md": [
+  "4c42ab862cb51005474bc5f6ddd907635304d608d0ffff16564805b918938b83",
   "58da6e5d012f92c6ce315bdb99d9a23875547fc99761159074dd3b716163aa1b",
   "af4dcd5ca4ec644e3faad9e922f88078217a6a6cce1c2ed36579819af91c2ae2"
  ],
@@ -61,11 +70,13 @@
  ],
  ".codex/system_docs/feature_demos/USAGE_GUIDE.md": [
   "6d7f349450012dfc27338b16fd3c51d0252ae2036186c933977ffe74cf6779b8",
+  "79fd24563618c84940b17bd1db8440edefdfeaa25bdaf3904e1170f67f86f277",
   "994cdfb0f497b9547f9292e540add3a4dc90865b3cb105fa42b51cd1d38d804c",
   "e071ea376788def1f8653d8c32a92400aa5bc711ba3b4adf72e64864212b5b7f"
  ],
  "scripts/feature-demos/README.md": [
   "745d842d526f254839466e965a62303edb802bf5422b0c2d877bdbffaeab6676",
+  "780831a8dcb5c5fa17d8d754d0eccbc5e36a0e581c15a6d33965745a95425d69",
   "7cab5fc27effd772e47d394f52af6f0ebbfc3f9db10deb1dfc6b5e32e44031b3",
   "f9cae2a609ff66a8671115821634047c97fab63a4947b9df4041ca3fa38c4a45"
  ],
@@ -74,32 +85,79 @@
  ],
  "scripts/feature-demos/demos.py": [
   "0d278ff2ff2869fdb44db204584ac40a3803a4905c7a100a11a706f6f82fbbbc",
+  "362860a7490120b8de2bd81df23553296496175fd99fd0e26625d48cee2129c5",
+  "4d8f89bcd5750355caf526fa1810b07ae173ff2e5ddca4a0192d7cb04c487520",
   "770ddf254a0ca415e2b48a57929dad675c71fa9305acfd4f16b9acee16eef5d3",
   "99eaa2faf2096deaf492a53f30059b6edf2f08bab3e85afc85b3b489884fe15d"
  ],
  "scripts/feature-demos/gallery.html": [
+  "11b2ab0cc8d3db2c5c657a5cd5ace8e2964f347552762f37fc0d431537346ae3",
   "3855074139a79d55a30e74e8838fde9f518e9ed188004e4bc0f78f7ed30a3235",
   "6c005af3156497a00bf6257e67aa7041b8fffc21bba0dfdd6c06eeb857399a5a"
  ],
  "scripts/feature-demos/install.py": [
+  "37b3f6691fc4edbb038ff765d5e28f0536907b7052167a8736ed7d54769fc4e8",
   "589692a9f41086f55cc26589292034da1e70ef7655e0850fc058ede8c499084b",
   "8ef8dfc6a85d37c47e089e59bc96ca2be6cb6b81bb04fed7f837423235e1a1da",
   "c21da3ffbdebb825e386859121c499ba6c6d93be0dbfbffb210cd74f1aae8b38",
   "eb0b36e7a2d1421afb73b77a36e7df27cd92810b5fecf0c096dc7ed7571458bf"
  ],
+ "scripts/feature-demos/narrate.py": [
+  "1ec3f4a8f25334612b77c4dbab07bf3a57e5214c02d9ec6edf80a1190721247e"
+ ],
+ "scripts/feature-demos/narration.d.mts": [
+  "7159cd20f1e9d915a0cedb6df8a90dd3846ef9385d2b6f71ffe23df23e31641c"
+ ],
+ "scripts/feature-demos/narration.mjs": [
+  "c4a30b6a981a3c6bc08b66cd2d7f1475b26c422112cf9d0a0618558236f1d1b4"
+ ],
  "scripts/feature-demos/pacing.d.mts": [
   "0bea29bbc6a4d21a8ec3035a1e244db10448def6e0b2a078196f5bb5d921976c",
+  "bdebef9fdc23d8b81c6ea7f715225e67e0ffcd1cdb946f467dfb7d5ef0de4e04",
   "de259ad84dfe37acf75e32d069591c8e7e1fadab46bb277d206cc9a544bda684",
   "e0da682bae8d740d4df4560127a1eccba73f5bb9c147461cf142ca7ce7f03211"
  ],
  "scripts/feature-demos/pacing.mjs": [
+  "1cfc35d4e5175fd8550bcaa24ff0688c9056ee8c2527d122dd44f679948227e8",
   "8dd1f7fd5a22d193e95238a21ae14532f9e1b39c39a2e5f38898a0d9beddd512",
   "981f008b93acd2da14bb09abdf0cbd43ff4b3baf5eb55cbd33e70e77d67bdcfe",
   "d2375ee71f855362c23708ce96f0598a3097061e6118d7be75c429dc8b0c33a8"
  ],
  "scripts/feature-demos/test_demos.py": [
   "0f8240dea24fb5cc3b94a2662125a60f1c8484f2174cb68d69e3d8218d4fde57",
+  "37747e585019a5ac4f4891858d931e9c0640b0470b8ed96c3b9036f78666983e",
   "bc3feb74353f66c5fafc0672b9f3496ed0aaba013930b4ed137556efc8841be8",
+  "c4e4030e720807b242f49bb7b7d557afbdadfd1e38696867df82c4ccc035a480",
   "e9ddc26c8219fa61a43ae85dd423fd539f7eb63e236dddc97d2311b1d5fb545a"
+ ],
+ "scripts/feature-demos/video/.gitignore": [
+  "4d56952b0fb13bf8f9b6c13a6d4c34a075bac3af447636a1df4335d7576e2f97"
+ ],
+ "scripts/feature-demos/video/cut.mjs": [
+  "8956b108dc0d3abeb3862c310b7de488936694a84c06aa9627718362cc34b8e2"
+ ],
+ "scripts/feature-demos/video/cut.test.mjs": [
+  "0faaba072c464865cfbc824aa89137de20ff06a23d0aeec06cb33474e82a3efd"
+ ],
+ "scripts/feature-demos/video/package-lock.json": [
+  "e2b7b7f7ae31276dbe3aa5aa93a2d23a182e71dde031d2559985f893b5413b8d"
+ ],
+ "scripts/feature-demos/video/package.json": [
+  "b7d16757dbd995aa1a97964d9aa2e460d2d0d3dd5e401f72a6818ab0162f79ce"
+ ],
+ "scripts/feature-demos/video/render.mjs": [
+  "39692ab3106b96cdbc2947eaeb9a76bbeec5f19e1d461695b0ca33b2c608e857"
+ ],
+ "scripts/feature-demos/video/src/FeatureDemo.tsx": [
+  "6bfdd6ab943717b99096324492129c649b0e59ffce83fc65979c936848dc7c02"
+ ],
+ "scripts/feature-demos/video/src/Root.tsx": [
+  "530d12995acf6c186e98dd63cfcdd0e0f9418936f7d90a9850795aaa57b2bd1e"
+ ],
+ "scripts/feature-demos/video/src/index.ts": [
+  "8ad7cfb50e32546485a1a2ef5e468e5b6bdee2bc5c9b92d08882f96e3750b4a3"
+ ],
+ "scripts/feature-demos/video/src/types.ts": [
+  "0e0f0b15bd064b3ddea028e34ccf5761a0f8d47ad609b88ca68c2ec9f701d35a"
  ]
 }

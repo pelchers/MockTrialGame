@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -168,6 +169,40 @@ class FeatureDemoTests(unittest.TestCase):
             self.assertTrue(all(name.startswith("slow.") for name in shelf))
             self.assertEqual(sorted(p.name for p in (Path(scratch) / ".demos/office").iterdir()),
                              ["slow.demo.json", "slow.webm"])
+
+            # A narrated cut names its voice and where each step starts; a step past the end is refused.
+            narrated = again + ["--replaces", new["sha256"], "--narration", "kokoro:af_heart"]
+            late = subprocess.run(narrated + ["--chapter", "0.5", "--chapter", "9"], capture_output=True, text=True)
+            self.assertIn("after the end of the video", late.stderr)
+            cut = subprocess.run(narrated + ["--chapter", "0.5", "--chapter", "1.25"], capture_output=True, text=True)
+            self.assertEqual(cut.returncode, 0, cut.stderr)
+            meta = json.loads((Path(scratch) / ".demos/office/slow.demo.json").read_text())
+            self.assertEqual(meta["narration"]["voice"], "af_heart")
+            self.assertEqual(meta["chapters"], [0.5, 1.25])
+            # Three takes, all retired within a second or two, each keep their own pair on the shelf.
+            shelf = sorted(p.name for p in (Path(scratch) / ".demos-retired/office").iterdir())
+            self.assertEqual(len(shelf), 4, shelf)
+
+    def test_narrated_fields(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            role = Path(scratch) / "office"
+            role.mkdir()
+            (role / "trip.mp4").write_bytes(b"\0\0\0\x18ftypisom")
+            data = dict(schemaVersion=1, role="office", video="trip.mp4", feature="Travel", title="Trip",
+                        steps=["Open", "Confirm"], stories=[], cardIds=[], recordedAt="2026-01-01T00:00:00Z",
+                        verifiedBy="test", sha256=hashlib.sha256(b"\0\0\0\x18ftypisom").hexdigest())
+            check(role / "trip.demo.json", dict(data, narration={"engine": "kokoro", "voice": "af_heart"},
+                                                chapters=[1.5, 6]))
+            for bad in ([6, 1.5], [1.5], [1.5, True], [-1, 2]):
+                with self.assertRaisesRegex(ValueError, "one start time per step"):
+                    check(role / "trip.demo.json", dict(data, chapters=bad))
+            with self.assertRaisesRegex(ValueError, "Invalid narration"):
+                check(role / "trip.demo.json", dict(data, narration={"engine": "kokoro"}))
+
+    def test_voice_refuses_bad_input_before_loading_the_model(self):
+        from narrate import load
+        with self.assertRaisesRegex(ValueError, "English Kokoro voice"):
+            load("jf_alpha")
 
 
 if __name__ == "__main__":

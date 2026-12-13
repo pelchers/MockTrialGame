@@ -83,6 +83,10 @@
     small {
       display: block;
     }
+    #steps button {
+      padding: 0.15rem 0;
+      text-decoration: underline dotted;
+    }
     .meta {
       font-size: 0.9rem;
     }
@@ -152,13 +156,30 @@
         return;
       }
       get('title').textContent = row.title;
-      get('info').textContent = [label(row.role), row.feature, ...row.stories].join(' · ');
+      const voice = row.narration ? ['Narrated'] : [];
+      get('info').textContent = [label(row.role), row.feature, ...voice, ...row.stories].join(
+        ' · ',
+      );
       video.src = row.role + '/' + row.video;
       video.setAttribute('aria-label', row.title);
       get('steps').replaceChildren(
-        ...row.steps.map((s) => {
+        ...row.steps.map((s, i) => {
           const li = document.createElement('li');
-          li.textContent = s;
+          const at = row.chapters?.[i];
+          if (at === undefined) {
+            li.textContent = s;
+            return li;
+          }
+          // A narrated cut records where each step starts: a step plays from there.
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = s;
+          b.title = 'Play from this step';
+          b.onclick = () => {
+            video.currentTime = at;
+            void video.play();
+          };
+          li.append(b);
           return li;
         }),
       );

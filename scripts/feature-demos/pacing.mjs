@@ -8,6 +8,10 @@
 //
 // The caption lives in a closed shadow root on an aria-hidden host, so Playwright's text and role
 // locators and axe never see it, and it ignores the pointer.
+//
+// A narrated recording (startTimeline, with narration.mjs) draws no caption on the page: it writes a
+// timeline instead, and video/render.mjs cuts the published MP4 with the captions in a band at the
+// bottom center and each step spoken by a local voice (narrate.py).
 
 /**
  * Milliseconds. `before` shows the starting state, `after` the result, `beat` a filled form before it
@@ -20,9 +24,75 @@ export const PACE = {
   beat: 1200,
   slowMo: 250,
   typeDelay: 45,
+  // Narrated cut: the voice starts this long after its caption, and a step ends this long after the voice.
+  lead: 250,
+  tail: 700,
 };
 
 const HOST = 'cdp-demo-caption';
+
+// A narrated recording keeps its captions out of the page: the cut (video/render.mjs) draws them in a
+// band at the bottom center, under the screen, where they cannot cover the app's own bars and toasts.
+const TIMELINES = new WeakMap();
+const since = (timeline) => Date.now() - timeline.t0;
+
+/**
+ * Call right after page.screencast.start() for a narrated cut. Captions then go to the timeline, not
+ * the page, and with a `narrator` (narration.mjs) every step holds until its spoken caption ends.
+ * `title` and `role` name the clip for the opening line and the band; `key` (for example role-slug)
+ * starts the names of its voice files.
+ */
+export function startTimeline(page, { narrator, title, role, size, key = 'take' } = {}) {
+  const t0 = Date.now();
+  // Every take names its own voice files, so a later take in the same run (one narrator, one folder)
+  // never overwrites the lines an earlier take's timeline points at.
+  const take = `${key}-${t0.toString(36)}`;
+  const timeline = { t0, take, narrator, title, role, size, steps: [], notes: [] };
+  TIMELINES.set(page, timeline);
+  return timeline;
+}
+
+/** Call right after page.screencast.stop(). Returns the timeline for video/render.mjs (milliseconds from the start). */
+export function stopTimeline(page) {
+  const timeline = TIMELINES.get(page);
+  if (!timeline) throw new Error('No timeline: call startTimeline() after screencast.start()');
+  TIMELINES.delete(page);
+  const { narrator, t0, take, ...rest } = timeline;
+  return {
+    version: 1,
+    ...rest,
+    startedAt: new Date(t0).toISOString(),
+    stopMs: since(timeline),
+    voice: narrator
+      ? { engine: narrator.engine, model: narrator.model, voice: narrator.voice }
+      : null,
+  };
+}
+
+/** Holds until a spoken line that started at `start` (ms on the timeline) has ended, then the tail. */
+async function holdFor(page, timeline, start, speech) {
+  if (!speech) return null;
+  const line = await speech;
+  const left = start + PACE.lead + line.seconds * 1000 + PACE.tail - since(timeline);
+  if (left > 0) await page.waitForTimeout(left);
+  return { file: line.file, seconds: line.seconds, start: start + PACE.lead };
+}
+
+/**
+ * The opening hold on the starting screen. In a narrated cut it speaks `text` (for example the clip's
+ * title and role) and holds until the line ends.
+ */
+export async function opening(page, text) {
+  const timeline = TIMELINES.get(page);
+  if (!timeline) return page.waitForTimeout(PACE.before);
+  const start = since(timeline);
+  const speech =
+    timeline.narrator && text ? timeline.narrator.say(text, `${timeline.take}-intro`) : null;
+  speech?.catch(() => {});
+  await page.waitForTimeout(PACE.before);
+  const voice = await holdFor(page, timeline, start, speech);
+  timeline.intro = { text: text ?? '', start, end: since(timeline), voice };
+}
 
 /**
  * Shows "Step i of n" and the step text. On a desktop it sits small at the bottom left, clear of the
@@ -30,6 +100,7 @@ const HOST = 'cdp-demo-caption';
  * and sticky buttons (the things being tapped) at the bottom.
  */
 export async function caption(page, text, index, total) {
+  if (TIMELINES.has(page)) return; // The narrated cut draws it under the screen.
   await page
     .evaluate(
       ({ host, text, label }) => {
@@ -117,6 +188,16 @@ async function setNote(page, text) {
  * and a running count of seconds under the caption, so a still screen reads as waiting, not frozen.
  */
 export async function waitingFor(page, text, work) {
+  const timeline = TIMELINES.get(page);
+  if (timeline) {
+    const note = { text: 'Waiting: ' + text, start: since(timeline), end: null };
+    timeline.notes.push(note);
+    try {
+      return await work();
+    } finally {
+      note.end = since(timeline);
+    }
+  }
   await setNote(page, 'Waiting: ' + text);
   try {
     return await work();
@@ -132,6 +213,11 @@ export async function beat(page) {
 
 /** Removes the caption, for a closing frame that shows only the product. */
 export async function clearCaption(page) {
+  const timeline = TIMELINES.get(page);
+  if (timeline) {
+    timeline.stepsEnd = since(timeline);
+    return;
+  }
   await page
     .evaluate((host) => {
       const el = document.getElementById(host);
@@ -148,11 +234,23 @@ export async function clearCaption(page) {
 export function pacedStep(page, steps, total) {
   return async (text, action) => {
     const index = steps.length + 1;
+    const timeline = TIMELINES.get(page);
+    const start = timeline ? since(timeline) : 0;
+    // The voice renders while the screen holds, so it is ready long before the step ends.
+    const speech = timeline?.narrator?.say(
+      text,
+      `${timeline.take}-step-${String(index).padStart(2, '0')}`,
+    );
+    speech?.catch(() => {}); // A failed action must not leave the voice's rejection unhandled.
     await caption(page, text, index, total);
     await page.waitForTimeout(PACE.before);
     await action();
     await caption(page, text, index, total);
     await page.waitForTimeout(PACE.after);
+    if (timeline) {
+      const voice = await holdFor(page, timeline, start, speech);
+      timeline.steps.push({ index, total, text, start, end: since(timeline), voice });
+    }
     steps.push(text);
   };
 }

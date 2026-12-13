@@ -1,0 +1,17 @@
+{
+  "name": "feature-demo-video",
+  "private": true,
+  "description": "Remotion cut of a paced feature demo: captions in a band at the bottom center and a local voice (record-feature-demo).",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.549",
+    "@remotion/media": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549"
+  }
+}

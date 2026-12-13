@@ -114,6 +114,15 @@ def check(path, meta, decode=False):
     if "replaces" in meta:
         require(isinstance(meta["replaces"], dict) and re.fullmatch(r"[0-9a-f]{64}", str(meta["replaces"].get("sha256"))),
                 f"Invalid replaces: {path}")
+    if "narration" in meta:
+        narration = meta["narration"]
+        require(isinstance(narration, dict) and all(isinstance(narration.get(key), str) and narration[key].strip()
+                                                    for key in ("engine", "voice")), f"Invalid narration: {path}")
+    if "chapters" in meta:
+        chapters = meta["chapters"]
+        require(isinstance(chapters, list) and len(chapters) == len(meta["steps"])
+                and all(isinstance(at, (int, float)) and not isinstance(at, bool) and at >= 0 for at in chapters)
+                and chapters == sorted(chapters), f"Expected one start time per step, in order: {path}")
     media = local(path.parent / video, path.parent)
     require(digest(media) == meta["sha256"], f"Hash mismatch: {media}")
     with media.open("rb") as stream:
@@ -200,10 +209,17 @@ def retire(root, folder, path, slug, expected):
             f"{path} changed since the retake started: it holds {str(old.get('sha256'))[:12]}, not {expected[:12]}")
     shelf = retired_dir(root) / path.parent.name
     shelf.mkdir(parents=True, exist_ok=True)
-    stamp = re.sub(r"[^0-9]", "", old["recordedAt"])[:14]
+    # Named by the retired take's recording time to the microsecond; two takes recorded in the same
+    # instant get a counter, so the shelf never overwrites a take and never refuses one.
+    stamp = re.sub(r"[^0-9]", "", old["recordedAt"])[:20]
     video = local(folder / old["video"], folder)
-    moves = [(video, shelf / f"{slug}.{stamp}{video.suffix}"), (path, shelf / f"{slug}.{stamp}.demo.json")]
-    require(not any(dst.exists() for _, dst in moves), f"Already retired: {moves[1][1]}")
+    for n in range(1, 1000):
+        mark = stamp if n == 1 else f"{stamp}-{n}"
+        moves = [(video, shelf / f"{slug}.{mark}{video.suffix}"), (path, shelf / f"{slug}.{mark}.demo.json")]
+        if not any(dst.exists() for _, dst in moves):
+            break
+    else:
+        raise ValueError(f"Too many retired takes named {slug}.{stamp} in {shelf}")
     done = []
     try:
         for src, dst in moves:
@@ -227,6 +243,12 @@ def publish(root, args, source):
                 recordedAt=datetime.now(timezone.utc).isoformat(), sha256=digest(source),
                 verifiedBy=plain(args.verified_by), stories=args.story, steps=[plain(x) for x in args.step],
                 cardIds=args.card)
+    if args.narration:
+        engine, _, voice = args.narration.partition(":")
+        require(engine and voice, "Name the voice as engine:voice, for example kokoro:af_heart")
+        meta["narration"] = {"engine": engine, "voice": voice, "captions": "bottom center, under the screen"}
+    if args.chapter:
+        meta["chapters"] = [round(at, 2) for at in args.chapter]
     with tempfile.TemporaryDirectory(dir=folder, prefix=".publishing-") as tmp:
         staged = Path(tmp) / video.name
         shutil.copyfile(source, staged)
@@ -237,6 +259,7 @@ def publish(root, args, source):
         require(seconds >= floor, f"Too fast to follow: {seconds:.1f} s for {len(meta['steps'])} steps. "
                 f"Hold each step at least {args.min_seconds_per_step:g} s (before, action, result).")
         meta["durationSeconds"] = round(seconds, 1)
+        require(all(at < seconds for at in meta.get("chapters", [])), "A step starts after the end of the video.")
         # Exclusive links make concurrent publishers unable to overwrite an existing clip. A retake names
         # the clip it replaces by hash (--replaces), so it can only swap out the clip it was started for.
         moved = []
@@ -281,6 +304,10 @@ def main():
         cmd.add_argument("--min-seconds-per-step", type=float, default=PACE)
         cmd.add_argument("--replaces", metavar="SHA256",
                          help="retake: replace the published clip with this hash; the earlier take is kept aside")
+        cmd.add_argument("--narration", metavar="ENGINE:VOICE",
+                         help="a narrated cut (video/render.mjs), for example kokoro:af_heart")
+        cmd.add_argument("--chapter", type=float, action="append", default=[], metavar="SECONDS",
+                         help="where each step starts in the video, one per --step, in order")
         if name == "publish":
             cmd.add_argument("--source", type=Path, required=True)
         else:

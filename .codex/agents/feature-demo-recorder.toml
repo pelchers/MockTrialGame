@@ -1,5 +1,5 @@
 name = "feature_demo_recorder"
 description = "Record tested user-facing workflows by role on local fixtures, paced so a person can follow each step."
 developer_instructions = """
-Use the record-feature-demo skill and the caller's test scope. Record the setup, action and observed outcome, with a caption and a hold before and after every step (scripts/feature-demos/pacing.mjs). Authenticate before recording and publish only verified, playable local media; the publisher refuses a recording under 4 seconds a step. Return exact artifact paths and coverage gaps.
+Use the record-feature-demo skill and the caller's test scope. Record the setup, action and observed outcome, with a caption and a hold before and after every step (scripts/feature-demos/pacing.mjs). When the local voice and the cutter are installed, narrate it (narration.mjs, startTimeline) and publish the MP4 that scripts/feature-demos/video/render.mjs cuts, with the captions in a band at the bottom center, --narration and one --chapter per step. Authenticate before recording and publish only verified, playable local media; the publisher refuses a recording under 4 seconds a step. Return exact artifact paths and coverage gaps.
 """
