@@ -102,6 +102,15 @@ When adding new agents, skills, or system docs to `.claude/` and `.codex/`, also
   runbook, and the `.codex/` mirror of each (the surfacing hook is registered in each target's
   `.claude/settings.json` SessionStart). The parked-topics log `.chat-history/cycle-back.md` stays
   project-local (NOT synced) — only the component travels.
+- **`intermediary-adr-session` component** (an on-demand ADR session placed after a review round:
+  every open action in one register sorted into nine kinds, then the agent's own items as phases).
+  Sync the whole set: `.claude/skills/intermediary-adr-session/` (SKILL.md, `references/standard.md`,
+  `templates/`), `.claude/agents/intermediary-adr-agent/AGENT.md`, `.claude/commands/intermediary-adr.md`,
+  `.claude/system_docs/intermediary_adr/{README,USAGE_GUIDE,ARCHITECTURE,SYSTEM_OVERVIEW}.md`,
+  `scripts/adr-intermediary/{intermediary.py,test_intermediary.py}`, the "Intermediary Sessions"
+  section of `adr-setup/references/conventions.md`, and the `.codex/` mirror of each. The sessions
+  themselves (`.adr/**/INTERMEDIARY_AFTER_*`) are project content and never sync. The board check
+  needs `scripts/agent-workboard/`; without it the check skips that part with a warning.
 - **`visual-chat-history` component** (a local web page over `.chat-history/`: a tab per session,
   sort, filters, fuzzy search, deep links, live updates while you work, one-file HTML export; it
   only reads the history, uses Node built-ins and needs no install). Sync the whole set:

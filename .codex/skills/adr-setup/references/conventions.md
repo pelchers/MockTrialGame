@@ -26,6 +26,25 @@ The ADR (Architecture Decision Record) workspace provides structured, phase-base
     └── .gitkeep
 ```
 
+## Intermediary Sessions (on request, after a review round)
+
+When the owner asks after a review round where the ADR stands and what is left, open an
+intermediary session instead of a cycle:
+
+```
+INTERMEDIARY_AFTER_v16/       after cycle v16
+INTERMEDIARY_AFTER_S15/       after numbered session 15
+INTERMEDIARY_AFTER_AUDIT_2/   the second one after the full site audit
+```
+
+It records every open action in `register.md`, sorted into nine kinds, then carries out the
+agent's own items as phases. Files: README.md, register.md, primary_task_list.md, notes.md.
+Open and check one with `python -B scripts/adr-intermediary/intermediary.py new|check|status`.
+
+The full standard, including the rules that keep it readable on the Agent Workboard, is the
+`intermediary-adr-session` skill: `.claude/skills/intermediary-adr-session/references/standard.md`.
+It lives there because this skill's SKILL.md is installed by the board release.
+
 ## Naming Conventions
 
 ### Sessions
