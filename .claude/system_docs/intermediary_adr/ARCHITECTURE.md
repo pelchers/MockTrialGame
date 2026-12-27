@@ -26,7 +26,9 @@
 - `new` fills the templates, writes phase 1's plan in `current/`, and inserts the index row.
 
 When the board code is missing from a checkout, the check falls back to a copy of the phase
-pattern and skips the board part with a warning.
+pattern and skips the board part with a warning. Board releases from before the ADR workspace
+setting read `.adr` and take no workspace argument; `adr_args` passes it only where the board's
+function has one, so the check works with both.
 
 ## How the board sees a session
 

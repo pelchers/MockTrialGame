@@ -13,6 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import intermediary as im  # noqa: E402
 
 CYCLE = "EVALUATE_ITERATE_RERELEASE_CYCLE_v3"
+# A repo without the board's code (scripts/agent-workboard) still runs every check but the board's;
+# the tests that need the board's cards skip there instead of failing (found syncing to CC-Local).
+ON_BOARD = im.board_modules() is not None
+NO_BOARD = "no board code in scripts/agent-workboard"
 SLUG = "INTERMEDIARY_AFTER_v3"
 
 
@@ -60,6 +64,9 @@ class Opening(unittest.TestCase):
         report, result = im.check(self.root, SLUG)
         self.assertEqual(report.errors, [])
         self.assertEqual(result["stages"], {"1": "Working"})
+        if not ON_BOARD:
+            self.assertTrue(any("board check was skipped" in w for w in report.warnings))
+            return
         self.assertTrue(any(f"adr:{SLUG}:phase-1" in n for n in report.notes))
         self.assertTrue(any(f"adr:{SLUG}:sign-off" in n for n in report.notes))
 
@@ -237,6 +244,7 @@ class PhasesOnTheBoard(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+@unittest.skipUnless(ON_BOARD, NO_BOARD)
 class CommitsOnTheBoard(unittest.TestCase):
     """The board ties a commit to a phase only when it changes one card's ADR files."""
 
@@ -271,6 +279,20 @@ class CommitsOnTheBoard(unittest.TestCase):
         report, _ = im.check(self.root, SLUG, commits=True)
         self.assertTrue(any("is on no card" in w for w in report.warnings))
         self.assertTrue(any("ties no commit to phase 1" in w for w in report.warnings))
+
+
+class OlderBoards(unittest.TestCase):
+    """Board releases before the ADR workspace setting take no workspace argument."""
+
+    def test_the_workspace_is_passed_only_where_the_board_takes_it(self):
+        def old(root, dirty):
+            return root, dirty
+
+        def new(root, dirty, workspace=None):
+            return root, dirty, workspace
+
+        self.assertEqual(old(*im.adr_args(old, "r", {})), ("r", {}))
+        self.assertEqual(new(*im.adr_args(new, "r", {})), ("r", {}, Path(".adr")))
 
 
 class TheRealSession(unittest.TestCase):

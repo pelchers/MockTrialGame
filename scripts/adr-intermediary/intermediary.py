@@ -17,6 +17,7 @@ read by the board the same way.
 
 import argparse
 import datetime
+import inspect
 import re
 import sys
 from pathlib import Path
@@ -65,6 +66,16 @@ def board_modules():
     import adr_identity
     import ingest
     return adr_identity, ingest
+
+
+def adr_args(fn, *args):
+    """The board call's arguments: board releases before the ADR workspace setting always read
+    `.adr` and take no workspace argument, so it is passed only where the function has one."""
+    try:
+        takes = "workspace" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        takes = False
+    return (*args, Path(".adr")) if takes else args
 
 
 def phase_pattern():
@@ -449,7 +460,7 @@ def board_check(root, slug, phases, stages, report, commits):
         report.warn("no board code in scripts/agent-workboard; the board check was skipped")
         return
     _, ingest = mods
-    cards, _ = ingest._adr(Path(root).resolve(), {}, Path(".adr"))
+    cards, _ = ingest._adr(*adr_args(ingest._adr, Path(root).resolve(), {}))
     ours = {key: card for (feature, key), card in cards.items() if feature == slug}
     for number in phases:
         card = ours.get(f"phase-{number}")
@@ -475,7 +486,7 @@ def tally_commits(root, slug, phases, stages, report, ingest):
     # the working tree, so it is left out here.
     changes, ingest._changes = ingest._changes, lambda _root: {}
     try:
-        cards = list(ingest.scan(Path(root).resolve(), Path(".adr")))
+        cards = list(ingest.scan(*adr_args(ingest.scan, Path(root).resolve())))
     finally:
         ingest._changes = changes
     for card in cards:

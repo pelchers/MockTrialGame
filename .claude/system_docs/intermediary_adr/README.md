@@ -15,7 +15,7 @@ act, and then carries out the agent's own items as ordinary phases. The first on
 | Agent | `.claude/agents/intermediary-adr-agent/AGENT.md` | Runs the status pass, writes the register |
 | Command | `.claude/commands/intermediary-adr.md` | `/intermediary-adr new, check, status, list` |
 | Script | `scripts/adr-intermediary/intermediary.py` | Scaffold, checker, counts |
-| Tests | `scripts/adr-intermediary/test_intermediary.py` | 26 unit tests |
+| Tests | `scripts/adr-intermediary/test_intermediary.py` | 29 unit tests; the 2 that need the board's cards skip in a repo without its code |
 
 No hook. A session is opened only on request, so nothing needs to fire on its own.
 
