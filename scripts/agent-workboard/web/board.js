@@ -1802,6 +1802,8 @@ function openAction(kind, card, opener, stage) {
   byId('action-title').textContent = labels[kind][0];
   byId('action-fields').oninput = byId('action-fields').onchange = null;
   byId('action-fields').replaceChildren();
+  // A new form replaces any text typed into the previous one.
+  typedDialogs.delete(dialog);
   message('action-error', '');
   byId('action-submit').textContent = labels[kind][1];
   byId('action-submit').disabled = false;
@@ -2083,14 +2085,66 @@ async function submitAction(event) {
   announce(result.warning || notices[kind] || 'Saved.');
 }
 
+// The × button, Cancel and a click outside all close a dialog here. An action that is still
+// submitting stays open until the service answers.
+function dismissDialog(dialog) {
+  if (dialog.id === 'action-dialog' && action?.busy) return;
+  dialog.close();
+}
+
+// Dialogs holding text typed since they opened. A click outside leaves such a dialog open, so a
+// stray click cannot throw a draft away; × and Cancel still discard it, as before.
+const typedDialogs = new WeakSet();
+
+// A click outside an open dialog closes it the way its × does. The press must start and end
+// outside, so a text selection dragged out of the dialog keeps it open, and the click that
+// opened it never counts. Only the top dialog sees the press: while a modal dialog is open, the
+// page and any dialog beneath it are inert. Escape is the browser's own cancel for a modal.
+function closeOnOutsideClick(dialog, noteId) {
+  let pressedOutside = false;
+  const outside = (event) => {
+    // A press on the backdrop targets the dialog itself, outside its box.
+    if (event.target !== dialog) return false;
+    const box = dialog.getBoundingClientRect();
+    return (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    );
+  };
+  dialog.addEventListener('pointerdown', (event) => {
+    pressedOutside = event.button === 0 && outside(event);
+  });
+  dialog.addEventListener('click', (event) => {
+    if (!pressedOutside || !outside(event)) return;
+    pressedOutside = false;
+    if (!typedDialogs.has(dialog)) {
+      dismissDialog(dialog);
+      return;
+    }
+    const note = noteId && byId(noteId);
+    if (!note) return;
+    if (note.hidden) message(noteId, 'Your typed text is not saved. Use × to discard it.');
+    note.scrollIntoView({ block: 'nearest' });
+  });
+  dialog.addEventListener('input', (event) => {
+    const text = event.target.matches('textarea, input:not([type="checkbox"], [type="radio"])');
+    if (event.isTrusted && text) typedDialogs.add(dialog);
+  });
+  dialog.addEventListener('close', () => {
+    pressedOutside = false;
+    typedDialogs.delete(dialog);
+  });
+}
+
 function wireDialogs() {
   for (const control of document.querySelectorAll('[data-close]')) {
-    control.addEventListener('click', () => {
-      const dialog = control.closest('dialog');
-      if (dialog.id === 'action-dialog' && action?.busy) return;
-      dialog.close();
-    });
+    control.addEventListener('click', () => dismissDialog(control.closest('dialog')));
   }
+  closeOnOutsideClick(byId('detail-dialog'));
+  closeOnOutsideClick(byId('action-dialog'), 'action-error');
+  closeOnOutsideClick(byId('connection-dialog'), 'origin-error');
   byId('action-dialog').addEventListener('cancel', (event) => {
     if (action?.busy) event.preventDefault();
   });
