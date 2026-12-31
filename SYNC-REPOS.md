@@ -164,3 +164,17 @@ When adding new agents, skills, or system docs to `.claude/` and `.codex/`, also
 
 Use the `syncing-claude-codex` skill for `.claude/` <-> `.codex/` sync within a repo.
 Use the `maintaining-trinary-sync` skill or manual copy for cross-repo sync.
+
+
+<!-- BEGIN next-full-adr-session sync -->
+- **Next full ADR session component**: a bare “next” means the next whole session in `.adr/README.md`
+  order, through planned work and closeout. The rule is in the provider root instructions and the
+  `next-full-adr-session` Claude/Codex skills. CDP and CSP Seller-Pays are already listed above.
+  Install and verify this component against every listed path with
+  `python -B scripts/full-next-adr-session/install.py --all --apply` and then
+  `python -B scripts/full-next-adr-session/install.py --all --verify`. The installer only updates
+  its marked instruction/manifest blocks and refuses to replace changed component files. Add the
+  component and instruction paths to `sync-component.sh` and `sync-flush.sh` whenever the component
+  changes. Keep each repo's ADR plans, cards, chat history, and agent transcripts local.
+<!-- END next-full-adr-session sync -->
+
